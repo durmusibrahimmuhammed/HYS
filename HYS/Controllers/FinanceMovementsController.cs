@@ -281,7 +281,7 @@ public sealed class FinanceMovementsController(AppDbContext db) : ControllerBase
 
             if (line.IsCalculated)
             {
-                if (line.LineKind == "financial" || line.Quantity <= 0 || line.UnitPrice <= 0)
+                if (line.Quantity <= 0 || line.UnitPrice <= 0)
                     return $"Satır {index + 1}: otomatik hesap için miktar ve birim fiyat girilmelidir.";
                 try
                 {
@@ -335,8 +335,10 @@ public sealed class FinanceMovementsController(AppDbContext db) : ControllerBase
         foreach (var currencyCode in requiredCurrencyCodes)
         {
             if (currencyCode == "TRY") continue;
-            if (!rates.ContainsKey(currencyCode))
+            if (!rates.TryGetValue(currencyCode, out var rate))
                 return $"{currencyCode} için işlem tarihinde veya öncesinde alış kuru bulunamadı.";
+            if (rate.BuyRate <= 0)
+                return $"{currencyCode} için alış kuru sıfırdan büyük olmalıdır.";
         }
 
         return null;
@@ -620,39 +622,39 @@ public sealed record FinanceWarehouseLookupDto(int Id, string Code, string Name)
 public sealed record FinanceRateDto(string CurrencyCode, DateTime RateDate, decimal BuyRate, decimal SellRate);
 
 public sealed record SaveFinanceMovementRequest(
-    [property: MaxLength(40)] string? Number,
+    [MaxLength(40)] string? Number,
     int CurrentAccountId,
     int CashDefinitionId,
     int? StatusDefinitionId,
     int? DocumentTypeDefinitionId,
     DateTime MovementDate,
-    [property: Required, RegularExpression(@"^\d{2}:\d{2}$")] string MovementTime,
-    [property: MaxLength(2000)] string? Description,
-    [property: MaxLength(150)] string? DeliveredTo,
+    [Required, RegularExpression(@"^\d{2}:\d{2}$")] string MovementTime,
+    [MaxLength(2000)] string? Description,
+    [MaxLength(150)] string? DeliveredTo,
     DateTime? DeliveredAt,
     decimal StoneWeight,
     bool IsActive,
     IReadOnlyList<SaveFinanceMovementLineRequest>? Lines);
 
 public sealed record SaveFinanceMovementLineRequest(
-    [property: Required, MaxLength(20)] string LineKind,
+    [Required, MaxLength(20)] string LineKind,
     int? MovementTypeDefinitionId,
     int? ItemId,
     int? StoneItemId,
     int? WarehouseId,
     ItemMovementType? InventoryDirection,
     decimal Quantity,
-    [property: MaxLength(30)] string? Unit,
+    [MaxLength(30)] string? Unit,
     decimal Milyem,
     decimal UnitPrice,
     decimal StoneWeight,
-    [property: Required, StringLength(3, MinimumLength = 3)] string CurrencyCode,
+    [Required, StringLength(3, MinimumLength = 3)] string CurrencyCode,
     decimal Debit,
     decimal Credit,
     bool IsCalculated,
     bool IsCredit,
-    [property: MaxLength(100)] string? ProjectCode,
-    [property: MaxLength(500)] string? Description,
+    [MaxLength(100)] string? ProjectCode,
+    [MaxLength(500)] string? Description,
     bool IsMatched,
     bool AffectsInventory,
     int SortOrder);

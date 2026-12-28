@@ -1,4 +1,4 @@
-import { apiFetch } from '../apiClient';
+import { apiFetch, readApiError } from '../apiClient';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import userGuide from '../data/userGuide.json';
 import { getMenuScreens } from '../data/menuRegistry';
@@ -465,7 +465,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
             } catch (error) {
                 if (cancelled) return;
                 setConfigured(false);
-                setStatusUnavailable(error.message === 'Failed to fetch'
+                setStatusUnavailable(error.message === 'Failed to fetch' || error.message.includes('NetworkError')
                     ? 'HYS API’ye https://localhost:7027 adresinden erişilemiyor. HYS projesinin başlatıldığını kontrol ediyorum…'
                     : error.message);
             }
@@ -906,7 +906,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                 ? { ...current, messages: [...current.messages, { role: 'assistant', content: result.answer, action: result.action || null, source: result.source || '' }] }
                 : current);
         } catch (error) {
-            const message = error.message.includes('Failed to fetch')
+            const message = error.message.includes('Failed to fetch') || error.message.includes('NetworkError')
                 ? 'HYS API bağlantısı kurulamadı. API projesinin çalıştığını kontrol edin.'
                 : error.message;
             setErrorState({ screenId, message });
@@ -1012,7 +1012,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
             const response = await apiFetch(updateUrl, {
                 method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
             });
-            if (!response.ok) throw new Error((await response.text()) || `${config.title} değiştirilemedi.`);
+            if (!response.ok) throw new Error(await readApiError(response, `${config.title} değiştirilemedi.`));
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'updated', currentValue: action.newValue }));
         } catch (error) {
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'error', error: error.message }));
@@ -1036,7 +1036,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                 method: 'PUT', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userName: user.userName, displayName: user.displayName, roleId: user.roleId, isActive: action.isActive }),
             });
-            if (!response.ok) throw new Error((await response.text()) || 'Kullanıcı durumu güncellenemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'Kullanıcı durumu güncellenemedi.'));
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'updated' }));
         } catch (error) {
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'error', error: error.message }));
@@ -1074,8 +1074,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                 }),
             });
             if (!response.ok) {
-                const responseText = await response.text();
-                throw new Error(responseText || 'Depo kaydedilemedi.');
+                throw new Error(await readApiError(response, 'Depo kaydedilemedi.'));
             }
             const created = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: created.id }));
@@ -1116,8 +1115,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                 }),
             });
             if (!response.ok) {
-                const errorBody = await response.text();
-                throw new Error(errorBody || (response.status === 403 ? 'Depo düzenleme yetkiniz yok.' : 'Depo adı güncellenemedi.'));
+                throw new Error(await readApiError(response, response.status === 403 ? 'Depo düzenleme yetkiniz yok.' : 'Depo adı güncellenemedi.'));
             }
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'updated', currentName: action.name || current.currentName, isActive: action.isActive ?? current.isActive }));
         } catch (error) {
@@ -1147,7 +1145,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                     isActive: true, sourceType: 1, externalReferenceId: null,
                 }),
             });
-            if (!response.ok) throw new Error((await response.text()) || 'Malzeme kaydedilemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'Malzeme kaydedilemedi.'));
             const created = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: created.id }));
         } catch (error) {
@@ -1180,12 +1178,8 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                 }),
             });
             if (!response.ok) {
-                const message = await response.text();
-                try { throw new Error(JSON.parse(message).message || message); }
-                catch (error) {
-                    if (error instanceof SyntaxError) throw new Error(message || 'Transfer kaydedilemedi.', { cause: error });
-                    throw new Error(error instanceof Error ? error.message : 'Transfer kaydedilemedi.', { cause: error });
-                }
+                const message = await readApiError(response, 'Transfer kaydedilemedi.');
+                throw new Error(message);
             }
             const result = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', documentNo: result.documentNo || result.DocumentNo }));
@@ -1216,7 +1210,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                     unitPrice: 0, description: 'HYS AI Asistanı üzerinden oluşturuldu', sourceType: 5,
                 }),
             });
-            if (!response.ok) throw new Error((await response.text()) || 'Stok hareketi kaydedilemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'Stok hareketi kaydedilemedi.'));
             const result = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', documentNo: result.documentNo }));
         } catch (error) {
@@ -1240,7 +1234,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                     description: action.description, isActive: true,
                 }),
             });
-            if (!response.ok) throw new Error((await response.text()) || 'Demirbaş kaydedilemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'Demirbaş kaydedilemedi.'));
             const result = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: result.id }));
         } catch (error) {
@@ -1265,7 +1259,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ returnNote: action.returnNote || 'HYS AI Asistanı üzerinden iade edildi' }),
                 });
-                if (!returnResponse.ok) throw new Error((await returnResponse.text()) || 'Demirbaş iadesi kaydedilemedi.');
+                if (!returnResponse.ok) throw new Error(await readApiError(returnResponse, 'Demirbaş iadesi kaydedilemedi.'));
                 updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', recipientName: matches[0].recipientName }));
                 return;
             }
@@ -1279,7 +1273,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ assetId: matches[0].id, recipientName: action.recipientName, department: action.department, assignmentNote: action.assignmentNote }),
             });
-            if (!response.ok) throw new Error((await response.text()) || 'Zimmet kaydedilemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'Zimmet kaydedilemedi.'));
             const result = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: result.id }));
         } catch (error) {
@@ -1302,7 +1296,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                     isActive: true, unitPrices: action.unitPrices,
                 }),
             });
-            if (!response.ok) throw new Error((await response.text()) || 'Sözleşme kaydedilemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'Sözleşme kaydedilemedi.'));
             const result = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: result.id }));
         } catch (error) {
@@ -1324,7 +1318,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                 const matches = documents.filter((document) => normalizeTurkish(document.documentNo || '') === normalizeTurkish(action.documentNo));
                 if (matches.length !== 1) throw new Error(matches.length ? 'Hakediş numarası birden fazla kayıtla eşleşti.' : `“${action.documentNo}” numaralı hakediş bulunamadı.`);
                 const response = await apiFetch(`${BILLINGS_URL}/${matches[0].id}/approve`, { method: 'POST' });
-                if (!response.ok) throw new Error((await response.text()) || 'Hakediş onaylanamadı.');
+                if (!response.ok) throw new Error(await readApiError(response, 'Hakediş onaylanamadı.'));
                 updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created' }));
                 return;
             }
@@ -1346,7 +1340,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                     lines: [{ unitPriceId: priceMatches[0].id, quantity: action.quantity }],
                 }),
             });
-            if (!response.ok) throw new Error((await response.text()) || 'Hakediş kaydedilemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'Hakediş kaydedilemedi.'));
             const result = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: result.id, totalAmount: result.totalAmount }));
         } catch (error) {

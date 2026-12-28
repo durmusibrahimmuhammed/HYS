@@ -1,4 +1,4 @@
-import { apiFetch } from '../apiClient';
+import { apiFetch, localizeApiMessage } from '../apiClient';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import ExcelExportButton from '../components/ExcelExportButton';
@@ -10,6 +10,8 @@ import { hasPermission } from '../auth/permissionAccess';
 import useTableGrouping from '../hooks/useTableGrouping';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 
 const API_URL = 'https://localhost:7027/api/fixedassets';
 const CURRENTS_URL = 'https://localhost:7027/api/currents/lookups';
@@ -44,7 +46,7 @@ const DEFAULT_WIDTHS = { id: 65, code: 145, name: 200, category: 130, brand: 120
 const INPUT_STYLE = { width: '100%', boxSizing: 'border-box', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', background: '#fff', color: '#1e293b' };
 const BUTTON_STYLE = { padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', background: '#fff', color: '#334155', fontWeight: 600, cursor: 'pointer' };
 
-function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'Ctrl+D' } }) {
+function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+N', EDIT_RECORD: 'Ctrl+D' } }) {
     const [assets, setAssets] = useState([]);
     const [currents, setCurrents] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -54,6 +56,7 @@ function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'C
     const [form, setForm] = useState(EMPTY);
     const [editingId, setEditingId] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
     const [filters, setFilters] = useState(Object.fromEntries(KEYS.map((key) => [FILTER_KEYS[key], ''])));
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
     const [page, setPage] = useState(1);
@@ -153,7 +156,8 @@ function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'C
             if (!response.ok) {
                 let details = await response.text();
                 try { details = JSON.parse(details); } catch { /* Keep the plain API message. */ }
-                throw new Error(typeof details === 'string' ? details : details.title || Object.values(details.errors || {}).flat().join(' ') || 'Demirbaş kaydedilemedi.');
+                const rawMessage = typeof details === 'string' ? details : details.title || Object.values(details.errors || {}).flat().join(' ') || 'Demirbaş kaydedilemedi.';
+                throw new Error(localizeApiMessage(rawMessage, 'Demirbaş kaydedilemedi.'));
             }
             setModalOpen(false); setMessage(editingId ? 'Demirbaş güncellendi.' : 'Demirbaş eklendi.'); await fetchAssets();
         } catch (saveError) { setError(saveError.message); }
@@ -175,6 +179,31 @@ function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'C
         ownerOptions.push({ id: Number(form.currentId), code: '', name: form.ownerName || 'Pasif cari', isActive: false });
     }
 
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="Varlık Tanımları"
+                onApply={() => setIsFilterView(false)}
+                onClear={clearFilters}
+            >
+                {COLUMNS.map((column) => (
+                    <label className="hys-page-filter-field" key={column.key}>
+                        {column.label}
+                        {column.key === 'isActive' ? (
+                            <select value={filters.status} onChange={(event) => setFilter(column.key, event.target.value)}>
+                                <option value="">Tümü</option>
+                                <option value="aktif">Aktif</option>
+                                <option value="pasif">Pasif</option>
+                            </select>
+                        ) : (
+                            <input value={filters[FILTER_KEYS[column.key]]} placeholder={FILTER_HINTS[column.key]} onChange={(event) => setFilter(column.key, event.target.value)} />
+                        )}
+                    </label>
+                ))}
+            </PageFilterView>
+        );
+    }
+
     return (
         <div style={{ padding: '24px 32px', backgroundColor: '#ffffff', minHeight: 'calc(100vh - 58px)', textAlign: 'left', color: '#1e293b' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px', gap: '14px', flexWrap: 'wrap' }}>
@@ -183,13 +212,19 @@ function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'C
                         <ExcelExportButton permissionModule="fixed-assets" rows={sortedRows} columnWidths={columnWidths} fileName="Demirbas_Listesi" sheetName="Demirbaşlar" columns={orderedColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))} />
                         <ColumnVisibilityMenu columns={COLUMNS} hiddenColumns={hiddenColumns} setHiddenColumns={setHiddenColumns} draggedColumn={draggedColumn} setDraggedColumn={setDraggedColumn} />
                     </h2>
+                    <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
                     <div style={{ fontSize: '13px', color: '#64748b' }}>
                         Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{assets.length}</strong>
-                        {hasActiveFilter && <button type="button" onClick={clearFilters} style={{ marginLeft: '10px', padding: '4px 10px', fontSize: '12px', backgroundColor: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer' }}>Filtreleri Temizle</button>}
+                        {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
                     </div>
                 </div>
                 {error && <div role="alert" style={{ ...panelStyle, marginBottom: '10px', background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
                 {message && <div role="status" style={{ ...panelStyle, marginBottom: '10px', background: '#dcfce7', color: '#166534' }}>{message}</div>}
+                <div className="hys-table-actions" role="toolbar" aria-label="Demirbaş tablosu işlemleri">
+                    <ActionButton action="add" onClick={openNew} disabled={!hasPermission('fixed-assets.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
+                    <ActionButton action="edit" variant="edit" onClick={() => selectedAsset && openEdit(selectedAsset)} disabled={!selectedAsset || !hasPermission('fixed-assets.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                    <span className="hys-table-actions__hint">Satırı seçip düzenleyebilir veya çift tıklayabilirsin.</span>
+                </div>
                 <ColumnGroupingBar columns={COLUMNS} groupKeys={groupKeys} setGroupKeys={setGroupKeys} permissionModule="fixed-assets" />
                 <div style={{ ...panelStyle, padding: 0, overflow: 'auto' }}>
                     {loading ? <div style={{ padding: '24px' }}>Demirbaşlar yükleniyor…</div> : (
@@ -199,7 +234,6 @@ function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'C
                                 <tr style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
                                     {orderedColumns.map((column) => <SortableTh key={column.key} label={column.label} sortKey={column.key} sortConfig={sortConfig} onSort={(key, event) => { setSortConfig((previous) => toggleSort(previous, key, event?.shiftKey)); setPage(1); }} onResizeStart={(event) => resizeColumn(event, column.key)} onColumnDragStart={setDraggedColumn} onColumnDrop={moveColumn} style={{ width: `${columnWidths[column.key] ?? DEFAULT_WIDTHS[column.key]}px`, textAlign: 'left' }} />)}
                                 </tr>
-                                <tr>{orderedColumns.map((column) => <th key={column.key} style={{ padding: '4px', background: '#fff' }}>{column.key === 'isActive' ? <select value={filters.status} onChange={(event) => setFilter(column.key, event.target.value)} style={INPUT_STYLE}><option value="">Tümü</option><option value="aktif">Aktif</option><option value="pasif">Pasif</option></select> : <input value={filters[FILTER_KEYS[column.key]]} onChange={(event) => setFilter(column.key, event.target.value)} placeholder={FILTER_HINTS[column.key]} style={INPUT_STYLE} />}</th>)}</tr>
                             </thead>
                             <tbody>
                                 {pagination.pagedRows.length === 0 ? <tr><td colSpan={Math.max(1, orderedColumns.length)} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>{assets.length ? 'Filtreye uygun demirbaş bulunamadı.' : 'Henüz demirbaş kaydı yok.'}</td></tr> : (
@@ -210,13 +244,8 @@ function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'C
                     )}
                 </div>
                 <div style={{ marginTop: '10px' }}><PaginationBar page={pagination.safePage} totalPages={pagination.totalPages} totalCount={pagination.totalCount} pageSize={pagination.safeSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} /></div>
-                <div style={{ display: 'flex', gap: '10px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <ActionButton action="add" onClick={openNew} disabled={!hasPermission('fixed-assets.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
-                    <ActionButton action="edit" variant="edit" onClick={() => selectedAsset && openEdit(selectedAsset)} disabled={!selectedAsset || !hasPermission('fixed-assets.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
-                    <span style={{ fontSize: '12px', color: '#64748b', marginLeft: 'auto' }}>Satırı seçip düzenleyebilir veya çift tıklayabilirsin.</span>
-                </div>
 
-            {modalOpen && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'grid', placeItems: 'center', padding: '18px', background: '#0f172a80' }}>
+            {modalOpen && <div className="hys-full-page-editor" role="presentation">
                 <form onSubmit={saveAsset} style={{ width: 'min(720px, 96vw)', maxHeight: '92vh', overflowY: 'auto', padding: '22px', borderRadius: '10px', background: '#fff', boxShadow: '0 12px 40px #0003' }}>
                     <h2 style={{ margin: '0 0 16px', fontSize: '19px' }}>{editingId ? 'Demirbaş Kartını Düzenle' : 'Yeni Demirbaş Kartı'}</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>

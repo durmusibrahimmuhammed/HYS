@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '../apiClient';
+import { apiFetch, localizeApiMessage } from '../apiClient';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
+import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
 import ExcelExportButton from '../components/ExcelExportButton';
 import GroupedTableRows from '../components/GroupedTableRows';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { hasPermission } from '../auth/permissionAccess';
+import useColumnLayout from '../hooks/useColumnLayout';
 import useTableGrouping from '../hooks/useTableGrouping';
+import useTablePreferences from '../hooks/useTablePreferences';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 
 const API_URL = 'https://localhost:7027/api/work-orders';
 
@@ -21,6 +26,11 @@ const columns = [
     { key: 'requestedAtUtc', label: 'Talep Tarihi', value: (row) => formatDate(row.requestedAtUtc) },
     { key: 'plannedEndAtUtc', label: 'Planlanan Bitiş', value: (row) => formatDate(row.plannedEndAtUtc) },
 ];
+const COLUMN_KEYS = columns.map((column) => column.key);
+const DEFAULT_WIDTHS = {
+    number: 150, title: 220, assetName: 180, statusName: 140,
+    priorityName: 130, typeName: 130, requestedAtUtc: 150, plannedEndAtUtc: 150,
+};
 
 const emptyForm = {
     title: '',
@@ -61,9 +71,10 @@ async function getErrorMessage(response, fallback) {
     if (!body) return fallback;
     try {
         const parsed = JSON.parse(body);
-        return typeof parsed === 'string' ? parsed : parsed.message || body;
+        const raw = typeof parsed === 'string' ? parsed : parsed.message || parsed.detail || parsed.title || body;
+        return localizeApiMessage(raw, fallback);
     } catch {
-        return body;
+        return localizeApiMessage(body, fallback);
     }
 }
 
@@ -89,9 +100,12 @@ function WorkOrdersPage() {
     const [pageSize, setPageSize] = useState(10);
     const [selectedId, setSelectedId] = useState(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
-    const grouping = useTableGrouping('work-orders', columns.map((column) => column.key));
+    const [columnWidths, setColumnWidths] = useTablePreferences('work-orders', DEFAULT_WIDTHS);
+    const columnLayout = useColumnLayout('work-orders', COLUMN_KEYS);
+    const grouping = useTableGrouping('work-orders', COLUMN_KEYS);
     const canCreate = hasPermission('work-orders.create');
     const canUpdate = hasPermission('work-orders.update');
     const canViewCosts = hasPermission('work-orders.cost.read');
@@ -163,7 +177,28 @@ function WorkOrdersPage() {
     const pagination = paginateRows(sortedRows, page, pageSize);
     const grouped = hasPermission('work-orders.report') && grouping.groupKeys.length > 0;
     const tableRows = grouped ? sortedRows : pagination.pagedRows;
+    const orderedColumns = columnLayout.columnOrder
+        .map((key) => columns.find((column) => column.key === key))
+        .filter(Boolean);
+    const visibleColumns = orderedColumns.filter((column) => !columnLayout.hiddenColumns.includes(column.key));
+    const totalColumnWidth = visibleColumns.reduce((total, column) => total + (columnWidths[column.key] ?? 120), 0);
     const hasStatusDefinitions = statuses.length > 0;
+
+    const resizeColumn = (event, key) => {
+        event.preventDefault();
+        const startX = event.clientX;
+        const startWidth = columnWidths[key] ?? 120;
+        const handleMove = (moveEvent) => setColumnWidths((current) => ({
+            ...current,
+            [key]: Math.max(70, startWidth + moveEvent.clientX - startX),
+        }));
+        const handleUp = () => {
+            window.removeEventListener('mousemove', handleMove);
+            window.removeEventListener('mouseup', handleUp);
+        };
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleUp);
+    };
 
     const openNew = () => {
         if (!canCreate) return;
@@ -229,6 +264,7 @@ function WorkOrdersPage() {
             });
             setSelectedId(saved.id);
             setIsModalOpen(false);
+            if (!isEdit) await refresh();
         } catch (saveError) {
             setError(saveError.message);
         }
@@ -243,17 +279,40 @@ function WorkOrdersPage() {
         { key: 'typeName', label: 'Tür' },
     ];
 
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="İş Emirleri"
+                onApply={() => setIsFilterView(false)}
+                onClear={() => { setFilter(''); setPage(1); }}
+            >
+                <label className="hys-page-filter-field">
+                    İş emri no, konu, demirbaş, durum, öncelik veya tür
+                    <input type="search" value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }} />
+                </label>
+            </PageFilterView>
+        );
+    }
+
     return (
         <div style={{ padding: '24px 32px', minHeight: 'calc(100vh - 58px)', backgroundColor: '#ffffff', color: '#1e293b', textAlign: 'left' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
                 <h2 style={{ margin: 0, fontSize: '20px' }}>İş Emirleri</h2>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                     <ExcelExportButton
                         permissionModule="work-orders"
                         rows={sortedRows}
                         fileName="Is_Emirleri"
                         sheetName="İş Emirleri"
-                        columns={columns.map((column) => ({ key: column.key, header: column.label, value: column.value }))}
+                        columns={visibleColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))}
+                    />
+                    <ColumnVisibilityMenu
+                        columns={columns}
+                        hiddenColumns={columnLayout.hiddenColumns}
+                        setHiddenColumns={columnLayout.setHiddenColumns}
+                        draggedColumn={columnLayout.draggedColumn}
+                        setDraggedColumn={columnLayout.setDraggedColumn}
                     />
                     <span style={{ fontSize: '13px', color: '#64748b' }}>
                         Filtrelenen: <strong>{pagination.totalCount}</strong> / Toplam: <strong>{orders.length}</strong>
@@ -278,22 +337,13 @@ function WorkOrdersPage() {
                 </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                <input
-                    type="search"
-                    aria-label="İş emirlerinde ara"
-                    placeholder="İş emri no, konu, demirbaş veya durum ara..."
-                    value={filter}
-                    onChange={(event) => { setFilter(event.target.value); setPage(1); }}
-                    style={{ width: 'min(460px, 100%)', padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: '6px' }}
-                />
-                <ActionButton action="refresh" variant="secondary" onClick={refresh} disabled={loading}>
-                    Yenile
-                </ActionButton>
-            </div>
-
             {!loading && (
                 <>
+                    <div className="hys-table-actions" role="toolbar" aria-label="İş emirleri tablosu işlemleri">
+                        <ActionButton action="refresh" variant="secondary" onClick={refresh} disabled={loading}>Yenile</ActionButton>
+                        <ActionButton action="add" disabled={!canCreate || !hasStatusDefinitions} onClick={openNew}>Yeni İş Emri</ActionButton>
+                        <ActionButton action="edit" variant="edit" disabled={!selectedOrder || !canUpdate} onClick={() => openEdit(selectedOrder)}>Düzenle</ActionButton>
+                    </div>
                     <ColumnGroupingBar
                         permissionModule="work-orders"
                         columns={groups}
@@ -301,16 +351,21 @@ function WorkOrdersPage() {
                         setGroupKeys={grouping.setGroupKeys}
                     />
                     <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
-                        <table style={{ width: '100%', minWidth: '980px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
+                        <table style={{ width: `${totalColumnWidth}px`, minWidth: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
+                            <colgroup>{visibleColumns.map((column) => <col key={column.key} style={{ width: `${columnWidths[column.key] ?? 120}px` }} />)}</colgroup>
                             <thead>
                                 <tr style={{ backgroundColor: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
-                                    {columns.map((column) => (
+                                    {visibleColumns.map((column) => (
                                         <SortableTh
                                             key={column.key}
                                             label={column.label}
                                             sortKey={column.key}
                                             sortConfig={sortConfig}
                                             onSort={(key, event) => setSortConfig((current) => toggleSort(current, key, event.shiftKey))}
+                                            onResizeStart={(event) => resizeColumn(event, column.key)}
+                                            onColumnDragStart={columnLayout.setDraggedColumn}
+                                            onColumnDrop={columnLayout.moveColumn}
+                                            style={{ width: `${columnWidths[column.key] ?? 120}px` }}
                                         />
                                     ))}
                                 </tr>
@@ -333,7 +388,7 @@ function WorkOrdersPage() {
                                             if (key === 'priorityName') return row.priority?.name || '-';
                                             return row.type?.name || '-';
                                         }}
-                                        colSpan={columns.length}
+                                        colSpan={visibleColumns.length}
                                         renderRow={(order) => (
                                             <tr
                                                 key={order.id}
@@ -341,7 +396,7 @@ function WorkOrdersPage() {
                                                 onDoubleClick={() => openEdit(order)}
                                                 style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: order.id === selectedId ? '#dbeafe' : '#ffffff', cursor: 'pointer' }}
                                             >
-                                                {columns.map((column) => (
+                                                {visibleColumns.map((column) => (
                                                     <td key={column.key} style={{ padding: '10px', fontWeight: column.key === 'number' ? 600 : 400 }}>
                                                         {column.key === 'statusName'
                                                             ? <span style={{ padding: '2px 8px', borderRadius: '999px', backgroundColor: '#dbeafe', color: '#1e40af', fontSize: '12px' }}>{column.value(order)}</span>
@@ -369,17 +424,8 @@ function WorkOrdersPage() {
             )}
             {loading && <p style={{ color: '#64748b' }}>İş emirleri yükleniyor...</p>}
 
-            <div style={{ display: 'flex', gap: '10px', marginTop: '16px', flexWrap: 'wrap' }}>
-                <ActionButton action="add" disabled={!canCreate || !hasStatusDefinitions} onClick={openNew}>
-                    Yeni İş Emri
-                </ActionButton>
-                <ActionButton action="edit" variant="edit" disabled={!selectedOrder || !canUpdate} onClick={() => openEdit(selectedOrder)}>
-                    Düzenle
-                </ActionButton>
-            </div>
-
             {isModalOpen && (
-                <div style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '16px', backgroundColor: 'rgba(15, 23, 42, 0.5)' }}>
+                <div className="hys-full-page-editor">
                     <div style={{ width: 'min(680px, 96vw)', maxHeight: '94vh', overflowY: 'auto', padding: '24px', borderRadius: '12px', backgroundColor: '#ffffff', color: '#1e293b', boxShadow: '0 12px 32px rgba(0,0,0,0.2)' }}>
                         <h2 style={{ margin: '0 0 16px', paddingBottom: '10px', borderBottom: '1px solid #e2e8f0', fontSize: '18px' }}>
                             {editingId ? `İş Emri Düzenle (${orders.find((order) => order.id === editingId)?.number})` : 'Yeni İş Emri'}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiFetch } from '../apiClient';
+import { apiFetch, localizeApiMessage } from '../apiClient';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
 import ExcelExportButton from '../components/ExcelExportButton';
@@ -7,6 +7,8 @@ import GroupedTableRows from '../components/GroupedTableRows';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 import useTableGrouping from '../hooks/useTableGrouping';
 import useTablePreferences from '../hooks/useTablePreferences';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
@@ -39,18 +41,6 @@ const inputStyle = {
     color: '#1e293b',
 };
 
-const filterInputStyle = {
-    width: '100%',
-    padding: '5px 7px',
-    boxSizing: 'border-box',
-    borderRadius: '4px',
-    border: '1px solid #cbd5e1',
-    backgroundColor: '#ffffff',
-    color: '#1e293b',
-    fontSize: '12px',
-    fontWeight: 'normal',
-};
-
 const eventToCombo = (event) => {
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) return null;
 
@@ -73,9 +63,10 @@ async function getErrorMessage(response, fallback) {
     if (!body) return fallback;
     try {
         const parsed = JSON.parse(body);
-        return typeof parsed === 'string' ? parsed : parsed.message || body;
+        const raw = typeof parsed === 'string' ? parsed : parsed.message || parsed.detail || parsed.title || body;
+        return localizeApiMessage(raw, fallback);
     } catch {
-        return body;
+        return localizeApiMessage(body, fallback);
     }
 }
 
@@ -116,6 +107,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
     const [contextMenu, setContextMenu] = useState(null);
     const grouping = useTableGrouping(`work-order-definitions-${kind}`, COLUMN_KEYS);
     const retryTimerRef = useRef(null);
@@ -330,6 +322,11 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                 return next.sort((left, right) => left.code.localeCompare(right.code, 'tr'));
             });
             setSelectedId(savedDefinition.id);
+            if (!isEdit) {
+                const latestResponse = await apiFetch(`${API_URL}/${kind}`);
+                if (!latestResponse.ok) throw new Error(await getErrorMessage(latestResponse, 'Yeni tanım kaydedildi ancak liste yenilenemedi.'));
+                setDefinitions(await latestResponse.json());
+            }
             setIsModalOpen(false);
         } catch (saveError) {
             setError(saveError.message);
@@ -337,6 +334,33 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
     };
 
     const visibleColumns = columns.filter((column) => visibleColumnKeys.includes(column.key));
+
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title={title}
+                onApply={() => setIsFilterView(false)}
+                onClear={clearFilters}
+            >
+                <label className="hys-page-filter-field">
+                    ID
+                    <input value={filters.id} onChange={(event) => handleFilterChange('id', event.target.value)} />
+                </label>
+                <label className="hys-page-filter-field">
+                    Kod
+                    <input value={filters.code} onChange={(event) => handleFilterChange('code', event.target.value)} />
+                </label>
+                <label className="hys-page-filter-field">
+                    Tanım
+                    <input value={filters.name} onChange={(event) => handleFilterChange('name', event.target.value)} />
+                </label>
+                <label className="hys-page-filter-field">
+                    Durum
+                    <input value={filters.status} onChange={(event) => handleFilterChange('status', event.target.value)} placeholder="Kullanımda / Kullanım dışı" />
+                </label>
+            </PageFilterView>
+        );
+    }
 
     return (
         <div style={{ padding: '24px 32px', backgroundColor: '#ffffff', minHeight: 'calc(100vh - 58px)', textAlign: 'left' }}>
@@ -363,13 +387,10 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                         setDraggedColumn={setDraggedColumn}
                     />
                 </h2>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
                 <div style={{ fontSize: '13px', color: '#64748b' }}>
                     Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{definitions.length}</strong>
-                    {hasActiveFilter && (
-                        <button type="button" onClick={clearFilters} style={{ marginLeft: '10px', padding: '4px 10px', fontSize: '12px', backgroundColor: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer' }}>
-                            Filtreleri Temizle
-                        </button>
-                    )}
+                    {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
                 </div>
             </div>
 
@@ -379,6 +400,13 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                 <p style={{ color: '#475569' }}>Tanımlar yükleniyor...</p>
             ) : (
                 <>
+                    <div className="hys-table-actions" role="toolbar" aria-label="İş emri tanımları tablosu işlemleri">
+                        <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('work-orders.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
+                        <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedDefinition)} disabled={!selectedDefinition || !hasPermission('work-orders.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                        <span className="hys-table-actions__hint">
+                            {shortcutMap.NEW_RECORD} (Yeni) · {shortcutMap.EDIT_RECORD} / Çift tık (Düzenle) · {shortcutMap.SAVE_RECORD} (Kaydet)
+                        </span>
+                    </div>
                     <ColumnGroupingBar
                         permissionModule="work-orders"
                         columns={columns.map(({ key, label }) => ({ key, label }))}
@@ -406,26 +434,13 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                                         />
                                     ))}
                                 </tr>
-                                <tr style={{ backgroundColor: '#f8fafc', borderBottom: '2px solid #cbd5e1' }}>
-                                    {visibleColumns.map((column) => (
-                                        <th key={column.key} style={{ padding: '5px' }}>
-                                            <input
-                                                aria-label={`${column.label} filtresi`}
-                                                style={filterInputStyle}
-                                                placeholder={column.placeholder}
-                                                value={filters[column.filterKey]}
-                                                onChange={(event) => handleFilterChange(column.filterKey, event.target.value)}
-                                            />
-                                        </th>
-                                    ))}
-                                </tr>
                             </thead>
                             <tbody>
                                 {tableRows.length === 0 ? (
                                     <tr>
                                         <td colSpan={Math.max(1, visibleColumns.length)} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
                                             {definitions.length === 0
-                                                ? `Henüz tanım yok. Alttaki "Ekle" butonunu veya ${shortcutMap.NEW_RECORD} kısayolunu kullanabilirsin.`
+                                                ? `Henüz tanım yok. Tablonun üzerindeki "Ekle" butonunu veya ${shortcutMap.NEW_RECORD} kısayolunu kullanabilirsin.`
                                                 : 'Arama kriterine uygun tanım bulunamadı.'}
                                         </td>
                                     </tr>
@@ -477,18 +492,6 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                 </>
             )}
 
-            <div style={{ display: 'flex', gap: '10px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-                <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('work-orders.create')}>
-                    Ekle ({shortcutMap.NEW_RECORD})
-                </ActionButton>
-                <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedDefinition)} disabled={!selectedDefinition || !hasPermission('work-orders.update')}>
-                    Düzenle ({shortcutMap.EDIT_RECORD})
-                </ActionButton>
-                <span style={{ fontSize: '12px', color: '#64748b', marginLeft: 'auto' }}>
-                    {shortcutMap.NEW_RECORD} (Yeni) · {shortcutMap.EDIT_RECORD} / Çift tık (Düzenle) · {shortcutMap.SAVE_RECORD} (Kaydet)
-                </span>
-            </div>
-
             {contextMenu && (
                 <div style={{ position: 'fixed', top: contextMenu.y, left: contextMenu.x, backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 1000, minWidth: '190px', overflow: 'hidden', textAlign: 'left' }}>
                     <ActionButton action="edit" variant="secondary" disabled={!hasPermission('work-orders.update')} onClick={() => openEditModal(contextMenu.definition)} style={{ display: 'block', width: '100%', justifyContent: 'flex-start', borderRadius: 0 }}>Düzenle ({contextMenu.definition.code}) - {shortcutMap.EDIT_RECORD}</ActionButton>
@@ -496,7 +499,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
             )}
 
             {isModalOpen && (
-                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000 }}>
+                <div className="hys-full-page-editor">
                     <div style={{ width: 'min(500px, 92vw)', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '24px', boxShadow: '0 12px 32px rgba(0,0,0,0.2)', textAlign: 'left', maxHeight: '92vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0, marginBottom: '16px', fontSize: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
                             {editingId !== null ? `Tanım Düzenle (ID: ${editingId})` : 'Yeni Tanım Ekle'}

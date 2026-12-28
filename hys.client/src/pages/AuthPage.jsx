@@ -33,7 +33,7 @@ export default function AuthPage({ mode, onAuthenticated }) {
             setAccessToken(result.token);
             onAuthenticated(result.user);
         } catch (requestError) {
-            setError(requestError.message.includes('Failed to fetch')
+            setError(requestError.message.includes('Failed to fetch') || requestError.message.includes('NetworkError')
                 ? 'HYS API bağlantısı kurulamadı. Önce HYS API projesini başlatın.'
                 : requestError.message);
         } finally {

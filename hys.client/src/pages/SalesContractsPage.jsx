@@ -1,4 +1,4 @@
-import { apiFetch } from '../apiClient';
+import { apiFetch, localizeApiMessage } from '../apiClient';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import ExcelExportButton from '../components/ExcelExportButton';
@@ -10,6 +10,8 @@ import { hasPermission } from '../auth/permissionAccess';
 import useTableGrouping from '../hooks/useTableGrouping';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 
 const API_URL = 'https://localhost:7027/api/sales-contracts';
 const KEYS = ['id', 'number', 'name', 'customerName', 'startDate', 'endDate', 'currencyCode', 'unitPriceCount', 'isActive'];
@@ -36,8 +38,9 @@ async function getError(response, fallback) {
     const text = await response.text();
     try {
         const data = JSON.parse(text);
-        return data.title || data.detail || Object.values(data.errors || {}).flat().join(' ') || fallback;
-    } catch { return text || fallback; }
+        const raw = data.title || data.detail || data.message || Object.values(data.errors || {}).flat().join(' ') || fallback;
+        return localizeApiMessage(raw, fallback);
+    } catch { return localizeApiMessage(text, fallback); }
 }
 
 function SalesContractsPage() {
@@ -47,6 +50,7 @@ function SalesContractsPage() {
     const [message, setMessage] = useState('');
     const [selectedId, setSelectedId] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [saving, setSaving] = useState(false);
     const [form, setForm] = useState(EMPTY_FORM);
@@ -109,6 +113,31 @@ function SalesContractsPage() {
         setDraggedColumn(null);
     };
     const clearFilters = () => { setFilters(Object.fromEntries(KEYS.map((key) => [key, '']))); setPage(1); };
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="Sözleşme & Birim Fiyatlar"
+                onApply={() => setIsFilterView(false)}
+                onClear={clearFilters}
+            >
+                {COLUMNS.map((column) => (
+                    <label className="hys-page-filter-field" key={column.key}>
+                        {column.label}
+                        {column.key === 'isActive' ? (
+                            <select value={filters.isActive} onChange={(event) => { setFilters((current) => ({ ...current, isActive: event.target.value })); setPage(1); }}>
+                                <option value="">Tümü</option>
+                                <option value="aktif">Aktif</option>
+                                <option value="pasif">Pasif</option>
+                            </select>
+                        ) : (
+                            <input value={filters[column.key]} placeholder="İçerir…" onChange={(event) => { setFilters((current) => ({ ...current, [column.key]: event.target.value })); setPage(1); }} />
+                        )}
+                    </label>
+                ))}
+            </PageFilterView>
+        );
+    }
+
     const openNew = () => { if (!hasPermission('contracts.create')) return; setEditingId(null); setForm(EMPTY_FORM()); setError(''); setMessage(''); setModalOpen(true); };
     const openEdit = (contract) => {
         if (!hasPermission('contracts.update')) return;
@@ -135,25 +164,29 @@ function SalesContractsPage() {
                     <ExcelExportButton permissionModule="contracts" rows={sortedRows} columnWidths={columnWidths} fileName="Satis_Sozlesmeleri" sheetName="Sözleşmeler" columns={orderedColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))} />
                     <ColumnVisibilityMenu columns={COLUMNS} hiddenColumns={hiddenColumns} setHiddenColumns={setHiddenColumns} draggedColumn={draggedColumn} setDraggedColumn={setDraggedColumn} />
                 </h2>
-                <div style={{ fontSize: '13px', color: '#64748b' }}>Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{contracts.length}</strong>{hasActiveFilter && <button type="button" onClick={clearFilters} style={{ ...BUTTON, marginLeft: '10px', padding: '4px 10px', fontSize: '12px' }}>Filtreleri Temizle</button>}</div>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
+                <div style={{ fontSize: '13px', color: '#64748b' }}>Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{contracts.length}</strong>{hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}</div>
             </div>
             {error && <div role="alert" style={{ marginBottom: '12px', padding: '12px', borderRadius: '7px', background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
             {message && <div role="status" style={{ marginBottom: '12px', padding: '12px', borderRadius: '7px', background: '#dcfce7', color: '#166534' }}>{message}</div>}
+            <div className="hys-table-actions" role="toolbar" aria-label="Sözleşme tablosu işlemleri">
+                <ActionButton action="add" disabled={!hasPermission('contracts.create')} onClick={openNew}>Sözleşme Ekle</ActionButton>
+                <ActionButton action="edit" variant="edit" disabled={!selectedContract || !hasPermission('contracts.update')} onClick={() => selectedContract && openEdit(selectedContract)}>Düzenle</ActionButton>
+                <span className="hys-table-actions__hint">Birim fiyat değişiklikleri yeni hakedişlere uygulanır; oluşturulmuş hakediş satırları fiyatı kendi üzerinde saklar.</span>
+            </div>
             <ColumnGroupingBar columns={COLUMNS} groupKeys={groupKeys} setGroupKeys={setGroupKeys} permissionModule="contracts" />
             <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
                 {loading ? <div style={{ padding: '24px' }}>Sözleşmeler yükleniyor…</div> : <table style={{ width: `${orderedColumns.reduce((sum, column) => sum + (columnWidths[column.key] ?? WIDTHS[column.key]), 0)}px`, minWidth: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
                     <colgroup>{orderedColumns.map((column) => <col key={column.key} style={{ width: `${columnWidths[column.key] ?? WIDTHS[column.key]}px` }} />)}</colgroup>
                     <thead>
                         <tr style={{ background: '#f1f5f9' }}>{orderedColumns.map((column) => <SortableTh key={column.key} label={column.label} sortKey={column.key} sortConfig={sortConfig} onSort={(key, event) => { setSortConfig((current) => toggleSort(current, key, event.shiftKey)); setPage(1); }} onResizeStart={(event) => resizeColumn(event, column.key)} onColumnDragStart={setDraggedColumn} onColumnDrop={moveColumn} style={{ width: `${columnWidths[column.key] ?? WIDTHS[column.key]}px` }} />)}</tr>
-                        <tr style={{ background: '#f8fafc' }}>{orderedColumns.map((column) => <th key={column.key} style={{ padding: '5px' }}>{column.key === 'isActive' ? <select value={filters.isActive} onChange={(event) => { setFilters((current) => ({ ...current, isActive: event.target.value })); setPage(1); }} style={INPUT}><option value="">Tümü</option><option value="aktif">Aktif</option><option value="pasif">Pasif</option></select> : <input value={filters[column.key]} onChange={(event) => { setFilters((current) => ({ ...current, [column.key]: event.target.value })); setPage(1); }} placeholder="İçerir…" style={INPUT} />}</th>)}</tr>
                     </thead>
                     <tbody>{pagination.pagedRows.length === 0 ? <tr><td colSpan={orderedColumns.length || 1} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>{contracts.length ? 'Filtreye uygun sözleşme bulunamadı.' : 'Henüz sözleşme tanımı yok.'}</td></tr> : <GroupedTableRows rows={pagination.pagedRows} groupKeys={groupKeys.filter((key) => !hiddenColumns.includes(key))} columns={COLUMNS} getGroupValue={(row, key) => key === 'unitPriceCount' ? row.unitPrices?.length || 0 : row[key]} colSpan={orderedColumns.length} renderRow={(contract) => <tr key={contract.id} onClick={() => setSelectedId(contract.id)} onDoubleClick={() => openEdit(contract)} style={{ borderBottom: '1px solid #e2e8f0', background: contract.id === selectedId ? '#dbeafe' : '#fff', cursor: 'pointer' }} title="Seçmek için tıkla, düzenlemek için çift tıkla">{orderedColumns.map((column) => <td key={column.key} style={{ padding: '9px 10px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{column.key === 'isActive' ? <span style={{ color: contract.isActive ? '#15803d' : '#b91c1c' }}>{contract.isActive ? 'Aktif' : 'Pasif'}</span> : typeof column.value === 'function' ? column.value(contract) : column.key === 'unitPriceCount' ? contract.unitPrices?.length || 0 : contract[column.value] ?? '-'}</td>)}</tr>} />}</tbody>
                 </table>}
             </div>
             <div style={{ marginTop: '10px' }}><PaginationBar page={pagination.safePage} totalPages={pagination.totalPages} totalCount={pagination.totalCount} pageSize={pagination.safeSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} /></div>
-            <div style={{ display: 'flex', gap: '10px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}><ActionButton action="add" disabled={!hasPermission('contracts.create')} onClick={openNew}>Sözleşme Ekle</ActionButton><ActionButton action="edit" variant="edit" disabled={!selectedContract || !hasPermission('contracts.update')} onClick={() => selectedContract && openEdit(selectedContract)}>Düzenle</ActionButton><span style={{ marginLeft: 'auto', color: '#64748b', fontSize: '12px' }}>Birim fiyat değişiklikleri yeni hakedişlere uygulanır; oluşturulmuş hakediş satırları fiyatı kendi üzerinde saklar.</span></div>
 
-            {modalOpen && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'grid', placeItems: 'center', padding: '18px', background: '#0f172a80' }}>
+            {modalOpen && <div className="hys-full-page-editor" role="presentation">
                 <form onSubmit={saveContract} style={{ width: 'min(900px, 96vw)', maxHeight: '94vh', overflowY: 'auto', padding: '22px', borderRadius: '10px', background: '#fff', boxShadow: '0 12px 40px #0003' }}>
                     <h2 style={{ margin: '0 0 16px', fontSize: '19px' }}>{editingId ? 'Sözleşmeyi Düzenle' : 'Yeni Sözleşme'}</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>

@@ -25,8 +25,8 @@ namespace HYS.Controllers
             {
                 ActionKey = "NEW_RECORD",
                 ActionName = "Yeni Kayıt Aç",
-                KeyCombo = "Ctrl+A",
-                DefaultCombo = "Ctrl+A", UserId = CurrentUserId
+                KeyCombo = "Ctrl+N",
+                DefaultCombo = "Ctrl+N", UserId = CurrentUserId
             },
             new ShortcutSetting
             {

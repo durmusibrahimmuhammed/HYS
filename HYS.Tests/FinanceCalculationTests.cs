@@ -1,6 +1,13 @@
 using HYS.Models;
+using HYS.Controllers;
 using HYS.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HYS.Tests;
 
@@ -29,17 +36,19 @@ public sealed class FinanceCalculationTests
     }
 
     [TestMethod]
-    public void LaborAndStoneIssueAmountsUseLegacyWeightRules()
+    public void FinanceLineAmountsApplyLegacyMilyemRules()
     {
-        Assert.AreEqual(
-            28.8m,
-            FinanceCalculationService.CalculateLineAmount("labor", false, 10, 4, 0.9m, 2, true));
-        Assert.AreEqual(
-            36m,
-            FinanceCalculationService.CalculateLineAmount("stone-issue", true, 10, 4, 0.9m, 0, false));
-        Assert.AreEqual(
-            40m,
-            FinanceCalculationService.CalculateLineAmount("stone-issue", false, 10, 4, 0.9m, 0, false));
+        Assert.AreEqual(42.5m, FinanceCalculationService.CalculateLineAmount("financial", false, 2.5m, 17, 0.9m, 0, false));
+        Assert.AreEqual(42.5m, FinanceCalculationService.CalculateLineAmount("stock", false, 2.5m, 17, 0.9m, 0, false));
+        Assert.AreEqual(38.25m, FinanceCalculationService.CalculateLineAmount("labor", false, 2.5m, 17, 0.9m, 0, false));
+        Assert.AreEqual(38.25m, FinanceCalculationService.CalculateLineAmount("stone-issue", true, 2.5m, 17, 0.9m, 0, false));
+        Assert.AreEqual(42.5m, FinanceCalculationService.CalculateLineAmount("stone-issue", false, 2.5m, 17, 0.9m, 0, false));
+    }
+
+    [TestMethod]
+    public void FinanceLineAmountSubtractsStoneWeightBeforeApplyingPriceAndMilyem()
+    {
+        Assert.AreEqual(28.8m, FinanceCalculationService.CalculateLineAmount("labor", false, 10, 4, 0.9m, 2, true));
     }
 
     [TestMethod]
@@ -51,6 +60,60 @@ public sealed class FinanceCalculationTests
                 new Dictionary<string, decimal>()));
         Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             FinanceCalculationService.CalculateLineAmount("labor", false, 1, 10, 1, 2, true));
+    }
+
+    [TestMethod]
+    public void FinanceMovementRequestModelValidationAcceptsRecordMetadata()
+    {
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddControllers()
+            .Services
+            .BuildServiceProvider();
+        var validator = services.GetRequiredService<IObjectModelValidator>();
+        var request = new SaveFinanceMovementRequest(
+            "FIN-TEST",
+            1,
+            1,
+            null,
+            null,
+            DateTime.UtcNow.Date,
+            "12:00",
+            null,
+            null,
+            null,
+            0,
+            true,
+            [
+                new SaveFinanceMovementLineRequest(
+                    "financial",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    null,
+                    1,
+                    0,
+                    0,
+                    "TRY",
+                    1,
+                    0,
+                    false,
+                    false,
+                    null,
+                    null,
+                    false,
+                    false,
+                    0),
+            ]);
+
+        validator.Validate(
+            new ActionContext(new DefaultHttpContext(), new RouteData(), new ActionDescriptor()),
+            null,
+            string.Empty,
+            request);
     }
 
 }

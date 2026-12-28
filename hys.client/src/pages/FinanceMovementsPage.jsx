@@ -1,13 +1,42 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch, readApiJson } from '../apiClient';
+import { apiFetch, getApiErrorMessage, readApiJson } from '../apiClient';
+import ColumnGroupingBar from '../components/ColumnGroupingBar';
+import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
 import ExcelExportButton from '../components/ExcelExportButton';
+import GroupedTableRows from '../components/GroupedTableRows';
+import { SortableTh } from '../components/PaginationBar';
 import { hasPermission } from '../auth/permissionAccess';
 import { getDefaultStatusDefinitionId } from '../utils/financeMovementDefaults';
-import { withSelectedItemUnit } from '../utils/financeMovementLine';
+import { calculateFinanceLineAmount, withSelectedItemUnit } from '../utils/financeMovementLine';
 import ActionButton from '../components/ActionButton';
+import PageFilterView, { PageFilterGroup } from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
+import useColumnLayout from '../hooks/useColumnLayout';
+import useTableGrouping from '../hooks/useTableGrouping';
+import useTablePreferences from '../hooks/useTablePreferences';
+import { sortRows, toggleSort } from '../utils/tableUtils';
 
 const API_URL = 'https://localhost:7027/api/finance-movements';
+const emptyFilters = {
+  number: '', movementDate: '', movementTime: '', currentName: '', cashName: '',
+  statusName: '', balanceUsd: '', balanceHas: '', isActive: '', description: '',
+};
 const DEFINITIONS_API_URL = 'https://localhost:7027/api/finance-definitions';
+const FINANCE_COLUMNS = [
+  { key: 'number', label: 'Hareket No', value: (row) => row.number },
+  { key: 'movementDate', label: 'Tarih / Saat', value: (row) => `${dateOnly(row.movementDate)} ${row.movementTime || ''}` },
+  { key: 'currentName', label: 'Cari', value: (row) => row.currentName },
+  { key: 'cashName', label: 'Kasa', value: (row) => row.cashName },
+  { key: 'statusName', label: 'Durum', value: (row) => row.statusName || '-' },
+  { key: 'balanceUsd', label: 'USD', value: (row) => row.balanceUsd },
+  { key: 'balanceHas', label: 'HAS', value: (row) => row.balanceHas },
+  { key: 'isActive', label: 'Aktif', value: (row) => row.isActive ? 'Evet' : 'Hayır' },
+];
+const FINANCE_COLUMN_KEYS = FINANCE_COLUMNS.map((column) => column.key);
+const FINANCE_COLUMN_WIDTHS = {
+  number: 190, movementDate: 150, currentName: 190, cashName: 150,
+  statusName: 140, balanceUsd: 110, balanceHas: 110, isActive: 90,
+};
 
 const today = () => {
   const date = new Date();
@@ -46,7 +75,7 @@ const emptyLine = () => ({
   currencyCode: 'TRY',
   debit: '',
   credit: '',
-  isCalculated: false,
+  isCalculated: true,
   isCredit: false,
   isMatched: false,
   projectCode: '',
@@ -68,26 +97,13 @@ function lineKindChanges(lineKind) {
     changes.isCalculated = true;
   } else {
     changes.affectsInventory = false;
-    if (lineKind === 'financial') changes.isCalculated = false;
+    if (lineKind === 'financial') changes.isCalculated = true;
   }
   return changes;
 }
 
 function calculateLine(line) {
-  if (!line.isCalculated) return numberValue(line.isCredit ? line.credit : line.debit);
-  const quantity = numberValue(line.quantity);
-  const unitPrice = numberValue(line.unitPrice);
-  const stoneWeight = numberValue(line.stoneWeight);
-  const netQuantity = quantity - (line.stoneItemId ? stoneWeight : 0);
-  let calculated;
-  if (line.lineKind === 'labor') {
-    calculated = netQuantity * unitPrice * numberValue(line.milyem || 1);
-  } else if (line.lineKind === 'stone-issue') {
-    calculated = netQuantity * unitPrice * (line.isCredit ? numberValue(line.milyem || 1) : 1);
-  } else {
-    calculated = quantity * unitPrice;
-  }
-  return Math.round((calculated + Number.EPSILON) * 100) / 100;
+  return calculateFinanceLineAmount(line);
 }
 
 function movementToForm(movement) {
@@ -149,7 +165,12 @@ export default function FinanceMovementsPage() {
   const [lineDraft, setLineDraft] = useState(emptyLine);
   const [editingLineIndex, setEditingLineIndex] = useState(null);
   const [form, setForm] = useState(emptyMovement);
-  const [filter, setFilter] = useState('');
+  const [filters, setFilters] = useState(emptyFilters);
+  const [isFilterView, setIsFilterView] = useState(false);
+  const [sortConfig, setSortConfig] = useState({ key: 'movementDate', direction: 'desc' });
+  const [columnWidths, setColumnWidths] = useTablePreferences('finance-movements', FINANCE_COLUMN_WIDTHS);
+  const financeLayout = useColumnLayout('finance-movements', FINANCE_COLUMN_KEYS);
+  const financeGrouping = useTableGrouping('finance-movements', FINANCE_COLUMN_KEYS);
   const [balance, setBalance] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -186,17 +207,52 @@ export default function FinanceMovementsPage() {
     return () => window.clearTimeout(timerId);
   }, [loadData]);
 
-  const visibleRows = useMemo(() => {
-    const query = filter.trim().toLocaleLowerCase('tr-TR');
-    if (!query) return rows;
-    return rows.filter((row) => [
-      row.number,
-      row.currentName,
-      row.cashName,
-      row.statusName,
-      row.description,
-    ].some((value) => String(value || '').toLocaleLowerCase('tr-TR').includes(query)));
-  }, [filter, rows]);
+  const filteredRows = useMemo(() => {
+    return rows.filter((row) => {
+      const values = {
+        number: row.number,
+        movementDate: dateOnly(row.movementDate),
+        movementTime: row.movementTime,
+        currentName: row.currentName,
+        cashName: row.cashName,
+        statusName: row.statusName,
+        balanceUsd: row.balanceUsd,
+        balanceHas: row.balanceHas,
+        isActive: row.isActive ? 'Evet' : 'Hayır',
+        description: row.description,
+      };
+      return Object.entries(filters).every(([key, value]) =>
+        !value.trim() || String(values[key] ?? '').toLocaleLowerCase('tr-TR').includes(value.trim().toLocaleLowerCase('tr-TR'))
+      );
+    });
+  }, [filters, rows]);
+  const visibleRows = useMemo(() => sortRows(
+    filteredRows,
+    sortConfig,
+    (row, key) => FINANCE_COLUMNS.find((column) => column.key === key)?.value(row),
+  ), [filteredRows, sortConfig]);
+  const orderedFinanceColumns = financeLayout.columnOrder
+    .map((key) => FINANCE_COLUMNS.find((column) => column.key === key))
+    .filter(Boolean);
+  const visibleFinanceColumns = orderedFinanceColumns.filter((column) => !financeLayout.hiddenColumns.includes(column.key));
+  const totalFinanceColumnWidth = visibleFinanceColumns.reduce((total, column) => total + (columnWidths[column.key] ?? 120), 0);
+  const groupedFinanceRows = hasPermission('finance.report') && financeGrouping.groupKeys.length > 0;
+
+  const resizeFinanceColumn = (event, key) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = columnWidths[key] ?? 120;
+    const handleMove = (moveEvent) => setColumnWidths((current) => ({
+      ...current,
+      [key]: Math.max(70, startWidth + moveEvent.clientX - startX),
+    }));
+    const handleUp = () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+    };
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+  };
   const definitions = lookups?.definitions || [];
   const cashDefinitions = definitions.filter((item) => item.kind === 'cash');
   const statusDefinitions = definitions.filter((item) => item.kind === 'status');
@@ -390,7 +446,7 @@ export default function FinanceMovementsPage() {
         body: JSON.stringify(payload),
       });
       const result = await readApiJson(response, 'Finans hareketi kaydedilemedi.');
-      if (!response.ok) throw new Error(result?.message || 'Finans hareketi kaydedilemedi.');
+      if (!response.ok) throw new Error(getApiErrorMessage(result, 'Finans hareketi kaydedilemedi.', response.status));
       closeEditor();
       await loadData();
       setSelected(result);
@@ -444,6 +500,31 @@ export default function FinanceMovementsPage() {
     </form>
   );
 
+  if (isFilterView) {
+    return (
+      <PageFilterView
+        title="Finans Hareketleri"
+        onApply={() => setIsFilterView(false)}
+        onClear={() => setFilters({ ...emptyFilters })}
+      >
+        {[
+          ['Hareket bilgileri', [['number', 'Hareket No'], ['movementDate', 'Tarih'], ['movementTime', 'Saat'], ['description', 'Açıklama']]],
+          ['Cari ve kasa', [['currentName', 'Cari'], ['cashName', 'Kasa'], ['statusName', 'Durum']]],
+          ['Bakiye ve durum', [['balanceUsd', 'USD Bakiye'], ['balanceHas', 'HAS Bakiye'], ['isActive', 'Aktif']]],
+        ].map(([title, fields]) => (
+          <PageFilterGroup title={title} key={title}>
+            {fields.map(([key, label]) => (
+              <label className="hys-page-filter-field" key={key}>
+                {label}
+                <input value={filters[key]} onChange={(event) => setFilters((current) => ({ ...current, [key]: event.target.value }))} />
+              </label>
+            ))}
+          </PageFilterGroup>
+        ))}
+      </PageFilterView>
+    );
+  }
+
   return (
     <section className="finance-page">
       <header className="finance-header">
@@ -452,27 +533,26 @@ export default function FinanceMovementsPage() {
           <p>Finans kayıtları, döviz bakiyeleri ve yetkili stok bağlantıları</p>
         </div>
         <div className="finance-actions">
+          <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
           <ExcelExportButton
             data={visibleRows}
-            columns={[
-              { key: 'number', header: 'Hareket No', value: 'number' },
-              { key: 'currentName', header: 'Cari', value: 'currentName' },
-              { key: 'movementDate', header: 'Tarih', value: (row) => `${dateOnly(row.movementDate)} ${row.movementTime}` },
-              { key: 'statusName', header: 'Durum', value: 'statusName' },
-              { key: 'balanceUsd', header: 'USD Bakiye', value: 'balanceUsd' },
-              { key: 'balanceHas', header: 'HAS Bakiye', value: 'balanceHas' },
-            ]}
+            columns={visibleFinanceColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))}
             rows={visibleRows}
             fileName="finans-hareketleri"
             permissionModule="finance"
           />
-          {canCreate && <ActionButton action="add" onClick={openNew} disabled={!lookups}>Yeni Hareket</ActionButton>}
+          <ColumnVisibilityMenu
+            columns={FINANCE_COLUMNS}
+            hiddenColumns={financeLayout.hiddenColumns}
+            setHiddenColumns={financeLayout.setHiddenColumns}
+            draggedColumn={financeLayout.draggedColumn}
+            setDraggedColumn={financeLayout.setDraggedColumn}
+          />
         </div>
       </header>
 
       {error && !creating && !editing && <div className="finance-error" role="alert">{error}</div>}
       <div className="finance-toolbar">
-        <input aria-label="Finans hareketlerinde ara" placeholder="Hareket no, cari veya açıklama ara" value={filter} onChange={(event) => setFilter(event.target.value)} />
         <ActionButton action="refresh" variant="secondary" onClick={() => { setLoading(true); loadData(); }} disabled={loading}>Yenile</ActionButton>
         {canUpdate && statusDefinitions.length > 0 && <div className="finance-default-status">
           <label htmlFor="finance-default-status">Varsayılan durum</label>
@@ -483,21 +563,62 @@ export default function FinanceMovementsPage() {
         </div>}
       </div>
 
+      <div className="hys-table-actions" role="toolbar" aria-label="Finans hareketleri tablosu işlemleri">
+        {canCreate && <ActionButton action="add" onClick={openNew} disabled={!lookups}>Yeni Hareket</ActionButton>}
+        {canUpdate && <ActionButton
+          action="edit"
+          variant="edit"
+          disabled={!selected || selected.lines?.some((line) => line.inventoryDetailsRestricted || (line.affectsInventory && !canManageInventory))}
+          onClick={() => selected && openEdit(selected)}
+        >Düzenle</ActionButton>}
+      </div>
+
+      <ColumnGroupingBar
+        columns={FINANCE_COLUMNS}
+        groupKeys={financeGrouping.groupKeys}
+        setGroupKeys={financeGrouping.setGroupKeys}
+        permissionModule="finance"
+      />
+
       <div className="finance-table-wrap">
-        <table className="finance-table">
+        <table className="finance-table" style={{ width: `${totalFinanceColumnWidth}px`, minWidth: '100%', tableLayout: 'fixed' }}>
+          <colgroup>{visibleFinanceColumns.map((column) => <col key={column.key} style={{ width: `${columnWidths[column.key] ?? 120}px` }} />)}</colgroup>
           <thead><tr>
-            <th>Hareket No</th><th>Tarih / Saat</th><th>Cari</th><th>Kasa</th><th>Durum</th><th>USD</th><th>HAS</th><th>Aktif</th><th></th>
+            {visibleFinanceColumns.map((column) => (
+              <SortableTh
+                key={column.key}
+                label={column.label}
+                sortKey={column.key}
+                sortConfig={sortConfig}
+                onSort={(key, event) => setSortConfig((current) => toggleSort(current, key, event.shiftKey))}
+                onResizeStart={(event) => resizeFinanceColumn(event, column.key)}
+                onColumnDragStart={financeLayout.setDraggedColumn}
+                onColumnDrop={financeLayout.moveColumn}
+                style={{ width: `${columnWidths[column.key] ?? 120}px` }}
+              />
+            ))}
           </tr></thead>
           <tbody>
-            {loading ? <tr><td colSpan="9">Yükleniyor...</td></tr> : visibleRows.length === 0 && !creating ? <tr><td colSpan="9">Kayıt bulunamadı.</td></tr> : visibleRows.map((row) => (
-              <tr key={row.id} className={selected?.id === row.id ? 'is-selected' : ''} onClick={() => setSelected(row)}>
-                <td>{row.number}</td>
-                <td>{dateOnly(row.movementDate)} {row.movementTime}</td>
-                <td>{row.currentName}</td><td>{row.cashName}</td><td>{row.statusName || '-'}</td>
-                <td>{amount(row.balanceUsd)}</td><td>{amount(row.balanceHas)}</td><td>{row.isActive ? 'Evet' : 'Hayır'}</td>
-                <td>{canUpdate && <ActionButton action="edit" variant="secondary" disabled={row.lines?.some((line) => line.inventoryDetailsRestricted || (line.affectsInventory && !canManageInventory))} onClick={(event) => { event.stopPropagation(); openEdit(row); }}>Düzenle</ActionButton>}</td>
-              </tr>
-            ))}
+            {loading ? <tr><td colSpan={visibleFinanceColumns.length}>Yükleniyor...</td></tr> : visibleRows.length === 0 && !creating ? <tr><td colSpan={visibleFinanceColumns.length}>Kayıt bulunamadı.</td></tr> : (
+              <GroupedTableRows
+                rows={visibleRows}
+                groupKeys={groupedFinanceRows ? financeGrouping.groupKeys : []}
+                columns={FINANCE_COLUMNS}
+                getGroupValue={(row, key) => FINANCE_COLUMNS.find((column) => column.key === key)?.value(row)}
+                colSpan={visibleFinanceColumns.length}
+                renderRow={(row) => (
+                  <tr key={row.id} className={selected?.id === row.id ? 'is-selected' : ''} onClick={() => setSelected(row)}>
+                    {visibleFinanceColumns.map((column) => (
+                      <td key={column.key}>
+                        {column.key === 'movementDate' ? `${dateOnly(row.movementDate)} ${row.movementTime || ''}`
+                          : ['balanceUsd', 'balanceHas'].includes(column.key) ? amount(column.value(row))
+                            : column.value(row)}
+                      </td>
+                    ))}
+                  </tr>
+                )}
+              />
+            )}
           </tbody>
         </table>
       </div>
@@ -601,7 +722,7 @@ export default function FinanceMovementsPage() {
               <FormField label="Alacak"><input type="number" step="0.01" value={lineDraft.isCalculated && lineDraft.isCredit ? calculateLine(lineDraft) : lineDraft.credit} disabled={lineDraft.isCalculated} onChange={(event) => updateLineDraft('credit', event.target.value)} /></FormField>
               <FormField label="Açıklama"><input value={lineDraft.description} onChange={(event) => updateLineDraft('description', event.target.value)} /></FormField>
               <FormField label="Proje"><input value={lineDraft.projectCode} onChange={(event) => updateLineDraft('projectCode', event.target.value)} /></FormField>
-              <label className="finance-check"><input type="checkbox" checked={lineDraft.isCalculated} disabled={lineDraft.lineKind === 'financial'} onChange={(event) => updateLineDraft('isCalculated', event.target.checked)} /> Otomatik hesapla</label>
+              <label className="finance-check"><input type="checkbox" checked={lineDraft.isCalculated} onChange={(event) => updateLineDraft('isCalculated', event.target.checked)} /> Otomatik hesapla</label>
               <label className="finance-check"><input type="checkbox" checked={lineDraft.isCredit} onChange={(event) => updateLineDraft('isCredit', event.target.checked)} /> Alacak yönü</label>
               <label className="finance-check"><input type="checkbox" checked={lineDraft.isMatched} onChange={(event) => updateLineDraft('isMatched', event.target.checked)} /> Eşleştirildi</label>
               {lineDraft.affectsInventory && (
@@ -638,7 +759,7 @@ export default function FinanceMovementsPage() {
         .finance-primary,.finance-toolbar button,.finance-detail button,.finance-lines-header button,.finance-modal-footer button,.finance-modal>header button,.finance-line-modal>header button{border:1px solid #cbd5e1;border-radius:6px;padding:8px 12px;background:white;cursor:pointer}
         .finance-primary{background:#1769aa;border-color:#1769aa;color:white}.finance-toolbar{display:flex;gap:10px;margin:20px 0;align-items:center;flex-wrap:wrap}.finance-toolbar input{flex:1}.finance-default-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.finance-default-status label{font-size:12px;color:#475569}.finance-default-status select{min-width:150px}
         .finance-page input,.finance-page select{min-width:0;border:1px solid #cbd5e1;border-radius:5px;padding:8px;background:white;color:#243044}
-        .finance-table-wrap{overflow:auto;border:1px solid #e2e8f0;border-radius:8px}.finance-table{width:100%;border-collapse:collapse;white-space:nowrap}.finance-table th,.finance-table td{text-align:left;padding:10px 12px;border-bottom:1px solid #e2e8f0}.finance-table th{background:#f8fafc;font-size:12px;color:#536174}.finance-table tbody tr{cursor:pointer}.finance-table tbody tr:hover,.finance-table tbody tr.is-selected{background:#eff6ff}
+        .finance-table-wrap{overflow:auto;border:1px solid #e2e8f0;border-radius:8px}.finance-table{width:100%;border-collapse:collapse;white-space:nowrap}.finance-table th,.finance-table td{text-align:left;padding:10px 12px;border-bottom:1px solid #e2e8f0}.finance-table td{overflow:hidden;text-overflow:ellipsis}.finance-table th{background:#f8fafc;font-size:12px;color:#536174}.finance-table tbody tr{cursor:pointer}.finance-table tbody tr:hover,.finance-table tbody tr.is-selected{background:#eff6ff}
         .finance-link{border:0;background:none;color:#1769aa;cursor:pointer}.finance-danger{color:#b42318!important}.finance-error,.finance-warning{padding:10px 12px;margin:12px 0;border-radius:6px;background:#fff2f0;color:#a5281b}.finance-detail{margin-top:20px;padding:16px;border:1px solid #e2e8f0;border-radius:8px}.finance-detail h2{margin:0}.finance-detail p{color:#64748b}
         .finance-summary{display:flex;gap:24px;flex-wrap:wrap;padding:12px 0}.finance-summary span{color:#64748b}.finance-summary b{margin-left:6px;color:#243044}
         .finance-modal-backdrop,.finance-line-modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:stretch;padding:0;background:#0f172a88}.finance-line-modal-backdrop{z-index:1100}.finance-modal,.finance-line-modal{width:100vw;height:100vh;max-height:none;box-sizing:border-box;overflow:auto;background:white;border-radius:0;padding:18px 24px;box-shadow:none}.finance-modal>header,.finance-line-modal>header{position:sticky;top:-18px;background:white;padding:2px 0 14px;z-index:1}.finance-modal>header h2,.finance-line-modal>header h2{margin:0}

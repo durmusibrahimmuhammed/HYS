@@ -1,4 +1,4 @@
-import { apiFetch } from '../apiClient';
+import { apiFetch, readApiError } from '../apiClient';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
@@ -6,6 +6,8 @@ import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
 import useTablePreferences from '../hooks/useTablePreferences';
 import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 import useColumnLayout from '../hooks/useColumnLayout';
 import ExcelExportButton from '../components/ExcelExportButton';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
@@ -38,18 +40,6 @@ const inputStyle = {
     border: '1px solid #cbd5e1',
     backgroundColor: '#ffffff',
     color: '#1e293b',
-};
-
-const filterInputStyle = {
-    width: '100%',
-    padding: '5px 7px',
-    boxSizing: 'border-box',
-    borderRadius: '4px',
-    border: '1px solid #cbd5e1',
-    backgroundColor: '#ffffff',
-    color: '#1e293b',
-    fontSize: '12px',
-    fontWeight: 'normal',
 };
 
 const eventToCombo = (e) => {
@@ -119,7 +109,9 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
     });
 
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
     const [editingDocNo, setEditingDocNo] = useState(null);
+    const [editingTransferItemId, setEditingTransferItemId] = useState(null);
     const [formData, setFormData] = useState({
         documentNo: '', movementDate: todayStr(), fromWarehouseId: '', toWarehouseId: '',
         itemId: '', quantity: '', unitPrice: 0, description: '', sourceType: 1, externalReferenceId: '',
@@ -130,7 +122,8 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
     const formRef = useRef(null);
 
     const activeWarehouses = warehouses.filter((w) => w.isActive);
-    const selectedTransfer = transfers.find((t) => t.documentNo === selectedDocNo);
+    const [selectedItemId, setSelectedItemId] = useState(null);
+    const selectedTransfer = transfers.find((t) => t.documentNo === selectedDocNo && t.itemId === selectedItemId);
 
     const activeWarehousesRef = useRef(activeWarehouses);
     useEffect(() => {
@@ -146,6 +139,7 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
             return;
         }
         setEditingDocNo(null);
+        setEditingTransferItemId(null);
         setFormData({
             documentNo: '', movementDate: todayStr(),
             fromWarehouseId: activeWarehousesRef.current[0].id, toWarehouseId: activeWarehousesRef.current[1].id,
@@ -168,6 +162,9 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
         setError('');
         setModalError('');
         setEditingDocNo(trf.documentNo);
+        setEditingTransferItemId(trf.itemId);
+        setSelectedDocNo(trf.documentNo);
+        setSelectedItemId(trf.itemId);
         setSelectedItem({
             id: trf.itemId,
             code: trf.itemCode,
@@ -274,6 +271,7 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                 const target = trfData.find((t) => t.documentNo === initialEditDocNo);
                 if (target) {
                     setSelectedDocNo(target.documentNo);
+                    setSelectedItemId(target.itemId);
                     openEditModal(target);
                     onClearPendingEdit?.();
                 }
@@ -347,6 +345,7 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
     const handleRowContextMenu = (e, trf) => {
         e.preventDefault();
         setSelectedDocNo(trf.documentNo);
+        setSelectedItemId(trf.itemId);
         setError('');
         setContextMenu({ x: e.clientX, y: e.clientY, trf });
     };
@@ -374,7 +373,9 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
 
         try {
             const isEdit = editingDocNo !== null;
-            const url = isEdit ? `${TRANSFER_POST_URL}/${encodeURIComponent(editingDocNo)}` : TRANSFER_POST_URL;
+            const url = isEdit
+                ? `${TRANSFER_POST_URL}/${encodeURIComponent(editingDocNo)}/${editingTransferItemId}`
+                : TRANSFER_POST_URL;
             const method = isEdit ? 'PUT' : 'POST';
 
             const response = await apiFetch(url, {
@@ -384,8 +385,7 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
             });
 
             if (!response.ok) {
-                const msg = await response.text();
-                throw new Error(msg || 'Transfer işlemi gerçekleştirilemedi.');
+                throw new Error(await readApiError(response, 'Transfer işlemi gerçekleştirilemedi.'));
             }
 
             setIsModalOpen(false);
@@ -508,6 +508,23 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
         window.addEventListener('mouseup', handleUp);
     };
 
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="Depo Transfer İşlemleri"
+                onApply={() => setIsFilterView(false)}
+                onClear={clearFilters}
+            >
+                {TRANSFER_COLUMNS.map((column) => (
+                    <label className="hys-page-filter-field" key={column.filterKey}>
+                        {column.label}
+                        <input value={filters[column.filterKey]} placeholder={column.placeholder} onChange={(event) => handleFilterChange(column.filterKey, event.target.value)} />
+                    </label>
+                ))}
+            </PageFilterView>
+        );
+    }
+
     return (
         <div style={{ padding: '24px 32px', backgroundColor: '#ffffff', minHeight: 'calc(100vh - 58px)', textAlign: 'left' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
@@ -523,13 +540,10 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                     />
                     <ColumnVisibilityMenu columns={TRANSFER_COLUMNS} hiddenColumns={transferLayout.hiddenColumns} setHiddenColumns={transferLayout.setHiddenColumns} draggedColumn={transferLayout.draggedColumn} setDraggedColumn={transferLayout.setDraggedColumn} />
                 </h2>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
                 <div style={{ fontSize: '13px', color: '#64748b' }}>
                     Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{transfers.length}</strong>
-                    {hasActiveFilter && (
-                        <button onClick={clearFilters} style={{ marginLeft: '10px', padding: '4px 10px', fontSize: '12px', backgroundColor: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer' }}>
-                            Filtreleri Temizle
-                        </button>
-                    )}
+                    {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
                 </div>
             </div>
 
@@ -543,6 +557,13 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                 <p style={{ color: '#475569' }}>Transfer kayıtları yükleniyor...</p>
             ) : (
                 <>
+                    <div className="hys-table-actions" role="toolbar" aria-label="Depo transfer tablosu işlemleri">
+                        <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('warehouse-transfers.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
+                        <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedTransfer)} disabled={!selectedTransfer || !hasPermission('warehouse-transfers.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                        <span className="hys-table-actions__hint">
+                            Kısayollar: {shortcutMap.NEW_RECORD} (Yeni) · {shortcutMap.EDIT_RECORD} / Çift Tık / Sağ Tık (Düzenle) · {shortcutMap.SAVE_RECORD} (Kaydet) · {shortcutMap.CLOSE_MODAL} (Kapat)
+                        </span>
+                    </div>
                     <ColumnGroupingBar columns={TRANSFER_COLUMNS} groupKeys={transferGrouping.groupKeys} setGroupKeys={transferGrouping.setGroupKeys} permissionModule="warehouse-transfers" />
                     <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
                         <table style={{ width: `${totalColumnWidth}px`, minWidth: `${totalColumnWidth}px`, tableLayout: 'fixed', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
@@ -559,20 +580,13 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                                             style={{ width: `${columnWidths[column.key] ?? 140}px` }} />
                                     ))}
                                 </tr>
-                                <tr style={{ backgroundColor: '#f8fafc', borderBottom: '2px solid #cbd5e1' }}>
-                                    {visibleTransferColumns.map((column) => (
-                                        <th key={column.key} style={{ padding: '6px' }}>
-                                            <input style={filterInputStyle} placeholder={column.placeholder} value={filters[column.filterKey]} onChange={(event) => handleFilterChange(column.filterKey, event.target.value)} />
-                                        </th>
-                                    ))}
-                                </tr>
                             </thead>
                             <tbody>
                                 {tableRows.length === 0 ? (
                                     <tr>
                                         <td colSpan={Math.max(1, visibleTransferColumns.length)} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
                                             {transfers.length === 0
-                                                ? `Henüz depo transferi yok. Alttaki "Ekle" butonunu veya ${shortcutMap.NEW_RECORD} kısayolunu kullanabilirsin.`
+                                                ? `Henüz depo transferi yok. Tablonun üzerindeki "Ekle" butonunu veya ${shortcutMap.NEW_RECORD} kısayolunu kullanabilirsin.`
                                                 : 'Arama kriterine uygun transfer bulunamadı.'}
                                         </td>
                                     </tr>
@@ -584,11 +598,11 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                                         getGroupValue={(row, key) => TRANSFER_COLUMNS.find((column) => column.key === key)?.cell(row)}
                                         colSpan={visibleTransferColumns.length}
                                         renderRow={(t) => {
-                                        const isSelected = t.documentNo === selectedDocNo;
+                                        const isSelected = t.documentNo === selectedDocNo && t.itemId === selectedItemId;
                                         return (
                                             <tr
-                                                key={t.documentNo}
-                                                onClick={() => { setSelectedDocNo(t.documentNo); setError(''); }}
+                                                key={`${t.documentNo}-${t.itemId}`}
+                                                onClick={() => { setSelectedDocNo(t.documentNo); setSelectedItemId(t.itemId); setError(''); }}
                                                 onDoubleClick={() => openEditModal(t)}
                                                 onContextMenu={(e) => handleRowContextMenu(e, t)}
                                                 style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: isSelected ? '#dbeafe' : '#ffffff', cursor: 'pointer', userSelect: 'none' }}
@@ -618,25 +632,6 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                 </>
             )}
 
-            <div style={{ display: 'flex', gap: '10px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-                <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('warehouse-transfers.create')}>
-                    Ekle ({shortcutMap.NEW_RECORD})
-                </ActionButton>
-
-                <ActionButton
-                    action="edit"
-                    variant="edit"
-                    onClick={() => openEditModal(selectedTransfer)}
-                    disabled={!selectedTransfer || !hasPermission('warehouse-transfers.update')}
-                >
-                    Düzenle ({shortcutMap.EDIT_RECORD})
-                </ActionButton>
-
-                <span style={{ fontSize: '12px', color: '#64748b', marginLeft: 'auto' }}>
-                    Kısayollar: {shortcutMap.NEW_RECORD} (Yeni) • {shortcutMap.EDIT_RECORD} / Çift Tık / Sağ Tık (Düzenle) • {shortcutMap.SAVE_RECORD} (Kaydet) • {shortcutMap.CLOSE_MODAL} (Kapat)
-                </span>
-            </div>
-
             {contextMenu && (
                 <div style={{ position: 'fixed', top: contextMenu.y, left: contextMenu.x, backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 1000, minWidth: '210px', overflow: 'hidden', textAlign: 'left' }}>
                     <ActionButton action="edit" variant="secondary" disabled={!hasPermission('warehouse-transfers.update')} onClick={() => openEditModal(contextMenu.trf)} style={{ display: 'block', width: '100%', justifyContent: 'flex-start', borderRadius: 0 }}>Düzenle ({contextMenu.trf.documentNo}) - {shortcutMap.EDIT_RECORD}</ActionButton>
@@ -647,7 +642,7 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
             )}
 
             {isModalOpen && (
-                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000 }}>
+                <div className="hys-full-page-editor">
                     <div style={{ width: 'min(540px, 94vw)', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '24px', boxShadow: '0 12px 32px rgba(0,0,0,0.2)', textAlign: 'left', maxHeight: '92vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0, marginBottom: '14px', fontSize: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
                             {editingDocNo !== null ? `Transfer Düzenle (${editingDocNo})` : 'Yeni Depo Transferi'}
@@ -745,7 +740,7 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
             )}
 
             {isItemPickerOpen && isModalOpen && (
-                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2100, padding: '16px' }}>
+                <div className="hys-full-page-editor">
                     <section role="dialog" aria-modal="true" aria-labelledby="warehouse-item-picker-title" style={{ width: 'min(760px, 96vw)', maxHeight: '88vh', overflow: 'auto', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '22px', boxShadow: '0 12px 32px rgba(0,0,0,0.25)', textAlign: 'left' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '14px' }}>
                             <div>

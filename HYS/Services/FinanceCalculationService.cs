@@ -62,9 +62,10 @@ public static class FinanceCalculationService
         var normalizedKind = lineKind.Trim().ToLowerInvariant();
         var amount = normalizedKind switch
         {
+            "financial" or "stock" => netQuantity * unitPrice,
             "labor" => netQuantity * unitPrice * milyem,
             "stone-issue" when isCredit => netQuantity * unitPrice * milyem,
-            "stock" or "stone-issue" => netQuantity * unitPrice,
+            "stone-issue" => netQuantity * unitPrice,
             _ => throw new ArgumentException("Hesaplanabilir satır türü seçilmelidir.", nameof(lineKind)),
         };
 

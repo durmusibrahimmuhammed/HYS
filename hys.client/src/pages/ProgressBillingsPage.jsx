@@ -1,4 +1,4 @@
-import { apiFetch } from '../apiClient';
+import { apiFetch, localizeApiMessage } from '../apiClient';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import ExcelExportButton from '../components/ExcelExportButton';
@@ -10,6 +10,8 @@ import { hasPermission } from '../auth/permissionAccess';
 import useTableGrouping from '../hooks/useTableGrouping';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 
 const API_URL = 'https://localhost:7027/api/progress-billings';
 const CONTRACTS_URL = 'https://localhost:7027/api/sales-contracts';
@@ -42,8 +44,8 @@ const newForm = () => {
 
 async function getError(response, fallback) {
     const text = await response.text();
-    try { const data = JSON.parse(text); return data.title || data.detail || Object.values(data.errors || {}).flat().join(' ') || fallback; }
-    catch { return text || fallback; }
+    try { const data = JSON.parse(text); const raw = data.title || data.detail || data.message || Object.values(data.errors || {}).flat().join(' ') || fallback; return localizeApiMessage(raw, fallback); }
+    catch { return localizeApiMessage(text, fallback); }
 }
 
 function ProgressBillingsPage() {
@@ -54,6 +56,7 @@ function ProgressBillingsPage() {
     const [message, setMessage] = useState('');
     const [selectedId, setSelectedId] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [saving, setSaving] = useState(false);
     const [form, setForm] = useState(newForm);
@@ -132,6 +135,31 @@ function ProgressBillingsPage() {
         setDraggedColumn(null);
     };
     const clearFilters = () => { setFilters(Object.fromEntries(KEYS.map((key) => [key, '']))); setStatusFilter('all'); setPage(1); };
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="Hakediş & Satış İşlemleri"
+                onApply={() => setIsFilterView(false)}
+                onClear={clearFilters}
+            >
+                <label className="hys-page-filter-field">
+                    Durum
+                    <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}>
+                        <option value="all">Tümü</option>
+                        <option value="draft">Taslak</option>
+                        <option value="approved">Onaylandı</option>
+                    </select>
+                </label>
+                {COLUMNS.map((column) => (
+                    <label className="hys-page-filter-field" key={column.key}>
+                        {column.label}
+                        <input value={filters[column.key]} placeholder="İçerir…" onChange={(event) => { setFilters((current) => ({ ...current, [column.key]: event.target.value })); setPage(1); }} />
+                    </label>
+                ))}
+            </PageFilterView>
+        );
+    }
+
     const openNew = () => { if (!hasPermission('progress-billings.create')) return; setEditingId(null); setForm(newForm()); setError(''); setMessage(''); setModalOpen(true); };
     const openEdit = (document) => {
         if (!hasPermission('progress-billings.update')) return;
@@ -178,26 +206,30 @@ function ProgressBillingsPage() {
                     <ExcelExportButton permissionModule="progress-billings" rows={sortedRows} columnWidths={columnWidths} fileName="Hakedis_Listesi" sheetName="Hakedişler" columns={orderedColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))} />
                     <ColumnVisibilityMenu columns={COLUMNS} hiddenColumns={hiddenColumns} setHiddenColumns={setHiddenColumns} draggedColumn={draggedColumn} setDraggedColumn={setDraggedColumn} />
                 </h2>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#64748b', fontSize: '13px' }}><span>Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{documents.length}</strong></span>{hasActiveFilter && <button type="button" onClick={clearFilters} style={{ ...BUTTON, padding: '4px 10px', fontSize: '12px' }}>Filtreleri Temizle</button>}</div>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#64748b', fontSize: '13px' }}><span>Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{documents.length}</strong></span>{hasActiveFilter && <span>Filtre aktif</span>}</div>
             </div>
             {error && <div role="alert" style={{ marginBottom: '12px', padding: '12px', borderRadius: '7px', background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
             {message && <div role="status" style={{ marginBottom: '12px', padding: '12px', borderRadius: '7px', background: '#dcfce7', color: '#166534' }}>{message}</div>}
+            <div className="hys-table-actions" role="toolbar" aria-label="Hakediş tablosu işlemleri">
+                <ActionButton action="add" onClick={openNew} disabled={!hasPermission('progress-billings.create') || contracts.filter((contract) => contract.isActive).length === 0}>Yeni Hakediş</ActionButton>
+                <ActionButton action="edit" variant="edit" disabled={!selectedDraft || !hasPermission('progress-billings.update')} onClick={() => selectedDocument && openEdit(selectedDocument)}>Taslağı Düzenle</ActionButton>
+                <button type="button" disabled={!selectedDraft || !hasPermission('progress-billings.approve')} onClick={approveDocument} style={{ padding: '10px 20px', background: selectedDraft ? '#7c3aed' : '#cbd5e1', color: selectedDraft ? '#fff' : '#64748b', border: 0, borderRadius: '6px', fontWeight: 600, cursor: selectedDraft ? 'pointer' : 'not-allowed' }}>✓ Onayla</button>
+                <span className="hys-table-actions__hint">Onaylanan hakediş kilitlenir; fatura ve tahsilat adımı bu kapsamda değildir.</span>
+            </div>
             <ColumnGroupingBar columns={COLUMNS} groupKeys={groupKeys} setGroupKeys={setGroupKeys} permissionModule="progress-billings" />
             <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
                 {loading ? <div style={{ padding: '24px' }}>Hakedişler yükleniyor…</div> : <table style={{ width: `${orderedColumns.reduce((sum, column) => sum + (columnWidths[column.key] ?? WIDTHS[column.key]), 0)}px`, minWidth: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
                     <colgroup>{orderedColumns.map((column) => <col key={column.key} style={{ width: `${columnWidths[column.key] ?? WIDTHS[column.key]}px` }} />)}</colgroup>
                     <thead>
                         <tr style={{ background: '#f1f5f9' }}>{orderedColumns.map((column) => <SortableTh key={column.key} label={column.label} sortKey={column.key} sortConfig={sortConfig} onSort={(key, event) => { setSortConfig((current) => toggleSort(current, key, event.shiftKey)); setPage(1); }} onResizeStart={(event) => resizeColumn(event, column.key)} onColumnDragStart={setDraggedColumn} onColumnDrop={moveColumn} style={{ width: `${columnWidths[column.key] ?? WIDTHS[column.key]}px` }} />)}</tr>
-                        <tr style={{ background: '#f8fafc' }}>{orderedColumns.map((column) => <th key={column.key} style={{ padding: '5px' }}><input value={filters[column.key]} onChange={(event) => { setFilters((current) => ({ ...current, [column.key]: event.target.value })); setPage(1); }} placeholder="İçerir…" style={INPUT} /></th>)}</tr>
-                        <tr><th colSpan={orderedColumns.length} style={{ padding: '6px', textAlign: 'left', fontWeight: 400 }}><label style={{ color: '#475569', fontSize: '12px' }}>Durum: <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} style={{ ...INPUT, width: 'auto', marginLeft: '5px' }}><option value="all">Tümü</option><option value="draft">Taslak</option><option value="approved">Onaylandı</option></select></label></th></tr>
                     </thead>
                     <tbody>{pagination.pagedRows.length === 0 ? <tr><td colSpan={orderedColumns.length || 1} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>{documents.length ? 'Filtreye uygun hakediş bulunamadı.' : 'Henüz hakediş kaydı yok.'}</td></tr> : <GroupedTableRows rows={pagination.pagedRows} groupKeys={groupKeys.filter((key) => !hiddenColumns.includes(key))} columns={COLUMNS} getGroupValue={(row, key) => key === 'status' ? statusLabel(row.status) : key === 'lineCount' ? row.lines?.length || 0 : key === 'totalAmount' ? amountLabel(row.totalAmount, row.currencyCode) : row[key]} colSpan={orderedColumns.length} renderRow={(document) => <tr key={document.id} onClick={() => setSelectedId(document.id)} onDoubleClick={() => openEdit(document)} style={{ borderBottom: '1px solid #e2e8f0', background: document.id === selectedId ? '#dbeafe' : '#fff', cursor: 'pointer' }} title={document.status === 'Draft' ? 'Düzenlemek için çift tıkla' : 'Onaylı hakediş'}>{orderedColumns.map((column) => <td key={column.key} style={{ padding: '9px 10px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{column.key === 'status' ? <span style={{ color: document.status === 'Approved' ? '#15803d' : '#a16207' }}>{statusLabel(document.status)}</span> : typeof column.value === 'function' ? column.value(document) : column.key === 'lineCount' ? document.lines?.length || 0 : document[column.value] ?? '-'}</td>)}</tr>} />}</tbody>
                 </table>}
             </div>
             <div style={{ marginTop: '10px' }}><PaginationBar page={pagination.safePage} totalPages={pagination.totalPages} totalCount={pagination.totalCount} pageSize={pagination.safeSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} /></div>
-            <div style={{ display: 'flex', gap: '10px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}><ActionButton action="add" onClick={openNew} disabled={!hasPermission('progress-billings.create') || contracts.filter((contract) => contract.isActive).length === 0}>Yeni Hakediş</ActionButton><ActionButton action="edit" variant="edit" disabled={!selectedDraft || !hasPermission('progress-billings.update')} onClick={() => selectedDocument && openEdit(selectedDocument)}>Taslağı Düzenle</ActionButton><button type="button" disabled={!selectedDraft || !hasPermission('progress-billings.approve')} onClick={approveDocument} style={{ padding: '10px 20px', background: selectedDraft ? '#7c3aed' : '#cbd5e1', color: selectedDraft ? '#fff' : '#64748b', border: 0, borderRadius: '6px', fontWeight: 600, cursor: selectedDraft ? 'pointer' : 'not-allowed' }}>✓ Onayla</button><span style={{ marginLeft: 'auto', color: '#64748b', fontSize: '12px' }}>Onaylanan hakediş kilitlenir; fatura ve tahsilat adımı bu kapsamda değildir.</span></div>
 
-            {modalOpen && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'grid', placeItems: 'center', padding: '18px', background: '#0f172a80' }}>
+            {modalOpen && <div className="hys-full-page-editor" role="presentation">
                 <form onSubmit={saveDocument} style={{ width: 'min(900px, 96vw)', maxHeight: '94vh', overflowY: 'auto', padding: '22px', borderRadius: '10px', background: '#fff', boxShadow: '0 12px 40px #0003' }}>
                     <h2 style={{ margin: '0 0 16px', fontSize: '19px' }}>{editingId ? 'Hakediş Taslağını Düzenle' : 'Yeni Hakediş Taslağı'}</h2>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>

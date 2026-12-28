@@ -1,8 +1,14 @@
 import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from './ActionButton';
 
-function ColumnGroupingBar({ columns, groupKeys, setGroupKeys, permissionModule }) {
+function ColumnGroupingBar({
+    columns,
+    groupKeys,
+    setGroupKeys,
+    permissionModule,
+}) {
     if (permissionModule && !hasPermission(`${permissionModule}.report`)) return null;
+
     const handleDrop = (event, targetKey = null) => {
         event.preventDefault();
         event.stopPropagation();
@@ -36,14 +42,14 @@ function ColumnGroupingBar({ columns, groupKeys, setGroupKeys, permissionModule 
 
     return (
         <div
+            className="hys-column-grouping-bar"
             onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => handleDrop(event)}
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: '38px', marginBottom: '8px', padding: '6px 10px', border: '1px dashed #94a3b8', borderRadius: '6px', background: groupKeys.length ? '#f8fafc' : '#ffffff' }}
+            onDrop={handleDrop}
             title="Gruplamak için sütun başlığını buraya sürükle"
         >
-            <strong style={{ flexShrink: 0, color: '#475569', fontSize: '12px' }}>Gruplama:</strong>
+            <strong className="hys-column-grouping-bar__label">Gruplama:</strong>
             {groupKeys.length === 0 ? (
-                <span style={{ color: '#64748b', fontSize: '12px' }}>Sütun başlığını buraya bırak</span>
+                <span className="hys-column-grouping-bar__placeholder">Sütun başlığını buraya bırak</span>
             ) : groupKeys.map((key, index) => (
                 <span
                     key={key}

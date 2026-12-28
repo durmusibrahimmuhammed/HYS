@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../apiClient';
+import PageFilterView, { PageFilterGroup } from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 
 const AUDIT_LOGS_URL = 'https://localhost:7027/api/audit-logs?take=500';
 const ACTION_LABELS = { Created: 'Eklendi', Updated: 'Değiştirildi', Deleted: 'Silindi' };
@@ -20,6 +22,8 @@ export default function AuditLogsPage() {
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [isFilterView, setIsFilterView] = useState(false);
+    const [filters, setFilters] = useState({ dateFrom: '', dateTo: '', user: '', action: '', entity: '', entityId: '' });
 
     useEffect(() => {
         let cancelled = false;
@@ -39,9 +43,53 @@ export default function AuditLogsPage() {
         return () => { cancelled = true; };
     }, []);
 
+    const filteredLogs = logs.filter((log) => {
+        const changedDate = String(log.changedAtUtc || '').slice(0, 10);
+        const matchesText = (value, filter) => String(value ?? '').toLocaleLowerCase('tr-TR').includes(filter.trim().toLocaleLowerCase('tr-TR'));
+        return (!filters.dateFrom || changedDate >= filters.dateFrom)
+            && (!filters.dateTo || changedDate <= filters.dateTo)
+            && matchesText(log.changedByUserName, filters.user)
+            && matchesText(log.action, filters.action)
+            && matchesText(log.entityName, filters.entity)
+            && matchesText(log.entityId, filters.entityId);
+    });
+
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="İşlem Geçmişi"
+                onApply={() => setIsFilterView(false)}
+                onClear={() => setFilters({ dateFrom: '', dateTo: '', user: '', action: '', entity: '', entityId: '' })}
+            >
+                <PageFilterGroup title="İşlem zamanı">
+                    {[
+                        ['dateFrom', 'Başlangıç Tarihi'],
+                        ['dateTo', 'Bitiş Tarihi'],
+                    ].map(([key, label]) => (
+                        <label className="hys-page-filter-field" key={key}>
+                            {label}
+                            <input type="date" value={filters[key]} onChange={(event) => setFilters((current) => ({ ...current, [key]: event.target.value }))} />
+                        </label>
+                    ))}
+                </PageFilterGroup>
+                <PageFilterGroup title="İşlemi yapan">
+                    <label className="hys-page-filter-field">Kullanıcı<input type="search" value={filters.user} onChange={(event) => setFilters((current) => ({ ...current, user: event.target.value }))} /></label>
+                    <label className="hys-page-filter-field">İşlem<input type="search" value={filters.action} onChange={(event) => setFilters((current) => ({ ...current, action: event.target.value }))} /></label>
+                </PageFilterGroup>
+                <PageFilterGroup title="Kayıt bilgileri">
+                    <label className="hys-page-filter-field">Kayıt Türü<input type="search" value={filters.entity} onChange={(event) => setFilters((current) => ({ ...current, entity: event.target.value }))} /></label>
+                    <label className="hys-page-filter-field">Kayıt ID<input type="search" value={filters.entityId} onChange={(event) => setFilters((current) => ({ ...current, entityId: event.target.value }))} /></label>
+                </PageFilterGroup>
+            </PageFilterView>
+        );
+    }
+
     return (
         <section style={{ padding: 24, color: '#0f172a' }}>
-            <h2 style={{ margin: '0 0 6px' }}>İşlem Geçmişi</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <h2 style={{ margin: '0 0 6px' }}>İşlem Geçmişi</h2>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
+            </div>
             <p style={{ margin: '0 0 18px', color: '#64748b', fontSize: 13 }}>
                 Son 500 değişiklik; işlemi yapan kişi, zaman, kayıt kimliği ve alanların önceki/yeni değerleri.
             </p>
@@ -53,7 +101,7 @@ export default function AuditLogsPage() {
                             {['Tarih', 'Kullanıcı', 'İşlem', 'Kayıt', 'Değişen alanlar'].map((heading) => <th key={heading} style={{ padding: 10, borderBottom: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>{heading}</th>)}
                         </tr></thead>
                         <tbody>
-                            {logs.length === 0 ? <tr><td colSpan={5} style={{ padding: 20, textAlign: 'center', color: '#64748b' }}>Henüz kayıtlı işlem geçmişi yok.</td></tr> : logs.map((log) => {
+                            {filteredLogs.length === 0 ? <tr><td colSpan={5} style={{ padding: 20, textAlign: 'center', color: '#64748b' }}>Filtreye uygun işlem geçmişi bulunamadı.</td></tr> : filteredLogs.map((log) => {
                                 const oldValues = parseJson(log.oldValuesJson) || {};
                                 const newValues = parseJson(log.newValuesJson) || {};
                                 const fields = parseJson(log.changedFieldsJson) || [];

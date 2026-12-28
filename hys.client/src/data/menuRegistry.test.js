@@ -136,3 +136,37 @@ test('Top layout renders a dropdown for every non-Malzeme module', () => {
     const nonMalzemeGroups = MENU_TREE.filter((group) => group.key !== 'malzeme');
     assert.ok(nonMalzemeGroups.length >= 6);
 });
+
+test('Sık Kullanılanlar header star opens add and list actions', () => {
+    const appSource = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+    const cssSource = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+
+    assert.match(appSource, /className="hys-favorites-button"/);
+    assert.match(appSource, /className="hys-favorites-button"[\s\S]*?>\s*★\s*<\/button>/);
+    assert.doesNotMatch(appSource, /hys-favorites-label|Sık Kullanılanlar<\/span>/);
+    assert.match(appSource, /Sık Kullanılanlara Ekle/);
+    assert.match(appSource, /Sık Kullanılanlar Listesi/);
+    assert.match(appSource, /aria-haspopup="menu"/);
+    assert.match(cssSource, /\.hys-favorites-button\s*\{[^}]*background:\s*#1e293b\s*!important;/);
+    assert.match(cssSource, /\.hys-favorites-button\s*\{[^}]*color:\s*#facc15\s*!important;/);
+    assert.match(cssSource, /\.hys-favorites-button:focus-visible/);
+    assert.match(cssSource, /\.hys-favorites-button:hover/);
+});
+
+test('Sık Kullanılanlar header shortcut sits between guide and AI buttons', () => {
+    const appSource = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+    const sistem = MENU_TREE.find((group) => group.key === 'sistem');
+    const favoritesInSistem = sistem.children.filter((child) => child.id === 'favorites');
+
+    assert.equal(favoritesInSistem.length, 1);
+    assert.match(appSource, /aria-label="Kullanım Kılavuzu"[\s\S]*?className="hys-favorites-button"[\s\S]*?aria-label="Sık Kullanılanlar"[\s\S]*?Yapay Zeka Asistanını aç/);
+    assert.match(appSource, /handleQuickAddCurrentToFavorites/);
+});
+
+test('Known English fetch failures are translated into Turkish UI messages', () => {
+    const authSource = fs.readFileSync(new URL('../pages/AuthPage.jsx', import.meta.url), 'utf8');
+    const assistantSource = fs.readFileSync(new URL('../pages/AIAssistantPage.jsx', import.meta.url), 'utf8');
+
+    assert.match(authSource, /HYS API bağlantısı kurulamadı/);
+    assert.match(assistantSource, /HYS API bağlantısı kurulamadı/);
+});

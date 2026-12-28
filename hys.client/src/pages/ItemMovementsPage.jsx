@@ -1,4 +1,4 @@
-import { apiFetch } from '../apiClient';
+import { apiFetch, getApiErrorMessage, readApiError, readApiJson } from '../apiClient';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
@@ -11,6 +11,8 @@ import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
 import useTableGrouping from '../hooks/useTableGrouping';
 import ActionButton from '../components/ActionButton';
+import PageFilterView, { PageFilterGroup } from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 import { INVENTORY_OPERATION_TYPE_OPTIONS } from '../data/menuRegistry';
 import {
     buildWarehouseItemSearchUrl,
@@ -44,18 +46,6 @@ const inputStyle = {
     color: '#1e293b',
 };
 
-const filterInputStyle = {
-    width: '100%',
-    padding: '5px 7px',
-    boxSizing: 'border-box',
-    borderRadius: '4px',
-    border: '1px solid #cbd5e1',
-    backgroundColor: '#ffffff',
-    color: '#1e293b',
-    fontSize: '12px',
-    fontWeight: 'normal',
-};
-
 const eventToCombo = (e) => {
     const ignoredKeys = ['Control', 'Shift', 'Alt', 'Meta'];
     if (ignoredKeys.includes(e.key)) return null;
@@ -75,6 +65,7 @@ const eventToCombo = (e) => {
 
 const normalizeCombo = (combo) => (combo || '').trim().toLowerCase();
 const todayStr = () => new Date().toISOString().slice(0, 10);
+const emptyMovementLine = (itemId = '') => ({ itemId, quantity: '', unitPrice: 0 });
 
 const MOVEMENT_COLUMNS = [
     { key: 'id', label: 'ID', filterKey: 'id', placeholder: 'Ara', cell: (m) => m.id },
@@ -164,7 +155,7 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
     const [itemTotalPages, setItemTotalPages] = useState(0);
     const [itemPickerLoading, setItemPickerLoading] = useState(false);
     const [itemPickerError, setItemPickerError] = useState('');
-    const [selectedItem, setSelectedItem] = useState(null);
+    const [itemPickerLineIndex, setItemPickerLineIndex] = useState(0);
 
     const [balFilters, setBalFilters] = useState({
         warehouse: '', item: '', unit: '', status: '',
@@ -174,12 +165,14 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
     const [detailMovement, setDetailMovement] = useState(null);
     const [editingId, setEditingId] = useState(null);
     const [editingDocNo, setEditingDocNo] = useState(null);
+    const [editingTransferItemId, setEditingTransferItemId] = useState(null);
     const [formData, setFormData] = useState({
         documentNo: '', movementDate: todayStr(), movementType: 1,
         operationType: 'stock-in', fromWarehouseId: '', toWarehouseId: '',
         warehouseId: '', itemId: '', quantity: '', unitPrice: 0,
         description: '', sourceType: 1, externalReferenceId: '',
     });
+    const [movementLines, setMovementLines] = useState([emptyMovementLine()]);
 
     const [contextMenu, setContextMenu] = useState(null);
     const retryTimerRef = useRef(null);
@@ -207,13 +200,14 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
         }
         setEditingId(null);
         setEditingDocNo(null);
+        setEditingTransferItemId(null);
         setFormData({
             documentNo: '', movementDate: todayStr(), movementType: 1,
             operationType: 'stock-in', fromWarehouseId: activeWarehousesRef.current[0].id, toWarehouseId: activeWarehousesRef.current[1].id,
             warehouseId: activeWarehousesRef.current[0].id, itemId: activeItemsRef.current[0].id,
             quantity: '', unitPrice: 0, description: '', sourceType: 1, externalReferenceId: '',
         });
-        setSelectedItem(activeItemsRef.current[0] || null);
+        setMovementLines([emptyMovementLine(activeItemsRef.current[0]?.id || '')]);
         setItemSearch('');
         setItemPage(1);
         setItemPageData([]);
@@ -228,10 +222,11 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
         setError('');
         setModalError('');
         if (String(mov.documentNo || '').startsWith('TRF-')) {
-            const transferOut = movements.find((item) => item.documentNo === mov.documentNo && item.movementType === 2);
-            const transferIn = movements.find((item) => item.documentNo === mov.documentNo && item.movementType === 1);
+            const transferOut = movements.find((item) => item.documentNo === mov.documentNo && item.itemId === mov.itemId && item.movementType === 2);
+            const transferIn = movements.find((item) => item.documentNo === mov.documentNo && item.itemId === mov.itemId && item.movementType === 1);
             setEditingId(null);
             setEditingDocNo(mov.documentNo);
+            setEditingTransferItemId(mov.itemId);
             setFormData({
                 documentNo: mov.documentNo || '',
                 movementDate: String(mov.movementDate || '').slice(0, 10) || todayStr(),
@@ -247,12 +242,13 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                 sourceType: mov.sourceType || 1,
                 externalReferenceId: mov.externalReferenceId || '',
             });
-            setSelectedItem(items.find((item) => item.id === mov.itemId) || null);
+            setMovementLines([{ itemId: String(mov.itemId), quantity: String(mov.quantity), unitPrice: mov.unitPrice ?? 0 }]);
             setIsModalOpen(true);
             return;
         }
         setEditingId(mov.id);
         setEditingDocNo(null);
+        setEditingTransferItemId(null);
         setFormData({
             documentNo: mov.documentNo || '',
             movementDate: String(mov.movementDate || '').slice(0, 10) || todayStr(),
@@ -268,9 +264,9 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
             sourceType: mov.sourceType || 1,
             externalReferenceId: mov.externalReferenceId || '',
         });
-        setSelectedItem(items.find((item) => item.id === mov.itemId) || null);
+        setMovementLines([{ itemId: String(mov.itemId), quantity: String(mov.quantity), unitPrice: mov.unitPrice ?? 0 }]);
         setIsModalOpen(true);
-    }, [items, movements]);
+    }, [movements]);
 
     useEffect(() => {
         const closeMenu = () => setContextMenu(null);
@@ -347,9 +343,9 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
             const movementParams = new URLSearchParams({
                 page: String(movPage),
                 pageSize: String(movPageSize),
-                dateFrom: appliedMovementFilters.dateFrom,
-                dateTo: appliedMovementFilters.dateTo,
             });
+            if (appliedMovementFilters.dateFrom) movementParams.set('dateFrom', appliedMovementFilters.dateFrom);
+            if (appliedMovementFilters.dateTo) movementParams.set('dateTo', appliedMovementFilters.dateTo);
             if (appliedMovementFilters.search.trim()) movementParams.set('search', appliedMovementFilters.search.trim());
             if (appliedMovementFilters.warehouseId) movementParams.set('warehouseId', String(appliedMovementFilters.warehouseId));
             if (appliedMovementFilters.itemId) movementParams.set('itemId', String(appliedMovementFilters.itemId));
@@ -448,7 +444,8 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
         setBalPage(1);
     };
 
-    const openItemPicker = () => {
+    const openItemPicker = (lineIndex = 0) => {
+        setItemPickerLineIndex(lineIndex);
         setItemSearch('');
         setItemPage(1);
         setItemPageData([]);
@@ -460,10 +457,21 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
 
     const handleSelectItem = (item) => {
         const selection = createWarehouseTransferItemSelection(item);
-        setFormData((previous) => ({ ...previous, itemId: selection.itemId }));
-        setSelectedItem(selection.item);
+        setMovementLines((current) => current.map((line, index) => index === itemPickerLineIndex
+            ? { ...line, itemId: selection.itemId }
+            : line));
+        if (itemPickerLineIndex === 0) setFormData((previous) => ({ ...previous, itemId: selection.itemId }));
         setIsItemPickerOpen(false);
         setItemPickerError('');
+    };
+
+    const updateMovementLine = (lineIndex, field, value) => {
+        setMovementLines((current) => current.map((line, index) =>
+            index === lineIndex ? { ...line, [field]: value } : line
+        ));
+        if (lineIndex === 0 && (field === 'quantity' || field === 'unitPrice')) {
+            setFormData((current) => ({ ...current, [field]: value }));
+        }
     };
 
     useEffect(() => {
@@ -560,7 +568,7 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
         e.preventDefault();
         setModalError('');
 
-        if (formData.operationType === 'warehouse-transfer') {
+        if (formData.operationType === 'warehouse-transfer' && editingDocNo) {
             const payload = {
                 documentNo: formData.documentNo.trim() || null,
                 movementDate: new Date(formData.movementDate).toISOString(),
@@ -574,16 +582,59 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                 externalReferenceId: formData.externalReferenceId.trim() || null,
             };
             try {
-                const url = editingDocNo ? `${TRANSFER_POST_URL}/${encodeURIComponent(editingDocNo)}` : TRANSFER_POST_URL;
+                const url = editingDocNo
+                    ? `${TRANSFER_POST_URL}/${encodeURIComponent(editingDocNo)}/${editingTransferItemId}`
+                    : TRANSFER_POST_URL;
                 const response = await apiFetch(url, {
                     method: editingDocNo ? 'PUT' : 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload),
                 });
                 if (!response.ok) {
-                    const msg = await response.text();
-                    throw new Error(msg || 'Depo transferi kaydedilemedi.');
+                    throw new Error(await readApiError(response, 'Depo transferi kaydedilemedi.'));
                 }
+                setIsModalOpen(false);
+                await fetchAll();
+            } catch (err) {
+                setModalError(err.message);
+            }
+            return;
+        }
+
+        if (editingId === null && editingDocNo === null) {
+            const lines = movementLines
+                .filter((line) => line.itemId && Number(line.quantity) > 0)
+                .map((line) => ({
+                    itemId: Number(line.itemId),
+                    quantity: Number(line.quantity),
+                    unitPrice: Number(line.unitPrice) || 0,
+                }));
+            if (lines.length !== movementLines.length || lines.length === 0) {
+                setModalError('Her malzeme satırında malzeme seçip sıfırdan büyük miktar girin.');
+                return;
+            }
+
+            const payload = {
+                documentNo: formData.documentNo.trim() || null,
+                movementDate: new Date(formData.movementDate).toISOString(),
+                operationType: formData.operationType,
+                movementType: Number(formData.movementType),
+                warehouseId: Number(formData.warehouseId),
+                fromWarehouseId: Number(formData.fromWarehouseId),
+                toWarehouseId: Number(formData.toWarehouseId),
+                description: formData.description.trim() || null,
+                sourceType: Number(formData.sourceType),
+                externalReferenceId: formData.externalReferenceId.trim() || null,
+                lines,
+            };
+            try {
+                const response = await apiFetch(`${MOVEMENTS_URL}/batch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                const result = await readApiJson(response, 'Stok hareketi kaydedilemedi.');
+                if (!response.ok) throw new Error(getApiErrorMessage(result, 'Stok hareketi kaydedilemedi.'));
                 setIsModalOpen(false);
                 await fetchAll();
             } catch (err) {
@@ -617,8 +668,7 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
             });
 
             if (!response.ok) {
-                const msg = await response.text();
-                throw new Error(msg || 'Stok hareketi kaydedilemedi.');
+                throw new Error(await readApiError(response, 'Stok hareketi kaydedilemedi.'));
             }
 
             setIsModalOpen(false);
@@ -628,10 +678,6 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
         }
     };
 
-    const selectedBalanceInfo = balances.find(
-        (b) => b.warehouseId === Number(formData.warehouseId) && b.itemId === Number(formData.itemId)
-    );
-    const selectedItemObj = items.find((i) => i.id === Number(formData.itemId));
     const visibleMovementColumns = movementLayout.visibleColumns
         .map((key) => MOVEMENT_COLUMNS.find((column) => column.key === key))
         .filter(Boolean);
@@ -657,6 +703,70 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
         window.addEventListener('mousemove', handleMove);
         window.addEventListener('mouseup', handleUp);
     };
+    const renderTableActions = () => (
+        <div className="hys-table-actions" role="toolbar" aria-label="Stok tablosu işlemleri">
+            <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('stock-movements.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
+            {viewMode === 'movements' && (
+                <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedMovement)} disabled={!selectedMovement || !hasPermission('stock-movements.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+            )}
+            {viewMode === 'movements' && (
+                <ActionButton action="detail" variant="secondary" onClick={() => setDetailMovement(selectedMovement)} disabled={!selectedMovement}>Detay</ActionButton>
+            )}
+            <span className="hys-table-actions__hint">
+                Kısayollar: {shortcutMap.NEW_RECORD} (Yeni) · {shortcutMap.EDIT_RECORD} / Çift Tık / Sağ Tık (Düzenle) · {shortcutMap.SAVE_RECORD} (Kaydet) · {shortcutMap.CLOSE_MODAL} (Kapat)
+            </span>
+        </div>
+    );
+
+    if (isMovementFiltersOpen) {
+        const clearFilters = () => {
+            if (viewMode === 'movements') {
+                const cleared = { dateFrom: '', dateTo: '', warehouseId: '', itemId: '', movementType: '', search: '' };
+                setMovementFilterDraft(cleared);
+                setAppliedMovementFilters(cleared);
+                setMovPage(1);
+            } else {
+                setBalFilters({ warehouse: '', item: '', unit: '', status: '' });
+                setBalPage(1);
+            }
+        };
+        const applyFilters = () => {
+            if (viewMode === 'movements') {
+                setAppliedMovementFilters({ ...movementFilterDraft });
+                setMovPage(1);
+            }
+            setIsMovementFiltersOpen(false);
+        };
+        return (
+            <PageFilterView title={viewMode === 'movements' ? 'Stok Hareketleri' : 'Canlı Stok Bakiyesi'} onApply={applyFilters} onClear={clearFilters}>
+                {viewMode === 'movements' ? (
+                    <>
+                        <PageFilterGroup title="Tarih aralığı">
+                            <label className="hys-page-filter-field">Başlangıç Tarihi<input type="date" value={movementFilterDraft.dateFrom} onChange={(event) => setMovementFilterDraft((draft) => ({ ...draft, dateFrom: event.target.value }))} /></label>
+                            <label className="hys-page-filter-field">Bitiş Tarihi<input type="date" value={movementFilterDraft.dateTo} onChange={(event) => setMovementFilterDraft((draft) => ({ ...draft, dateTo: event.target.value }))} /></label>
+                        </PageFilterGroup>
+                        <PageFilterGroup title="Depo ve malzeme">
+                            <label className="hys-page-filter-field">Depo<select value={movementFilterDraft.warehouseId} onChange={(event) => setMovementFilterDraft((draft) => ({ ...draft, warehouseId: event.target.value }))}><option value="">Tümü</option>{activeWarehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} - {warehouse.name}</option>)}</select></label>
+                            <label className="hys-page-filter-field">Malzeme<select value={movementFilterDraft.itemId} onChange={(event) => setMovementFilterDraft((draft) => ({ ...draft, itemId: event.target.value }))}><option value="">Tümü</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}</select></label>
+                        </PageFilterGroup>
+                        <PageFilterGroup title="Hareket bilgileri">
+                            <label className="hys-page-filter-field">Hareket Türü<select value={movementFilterDraft.movementType} onChange={(event) => setMovementFilterDraft((draft) => ({ ...draft, movementType: event.target.value }))}><option value="">Tümü</option><option value="1">+ Stok Girişi</option><option value="2">- Stok Çıkışı</option><option value="warehouse-transfer">Depo Transferi</option></select></label>
+                            <label className="hys-page-filter-field">Fiş / Belge / Açıklama<input value={movementFilterDraft.search} onChange={(event) => setMovementFilterDraft((draft) => ({ ...draft, search: event.target.value }))} placeholder="Ara..." /></label>
+                        </PageFilterGroup>
+                    </>
+                ) : (
+                    <PageFilterGroup title="Depo ve stok durumu">
+                        {BALANCE_COLUMNS.filter((column) => column.filterKey).map((column) => (
+                            <label className="hys-page-filter-field" key={column.filterKey}>
+                                {column.label}
+                                <input value={balFilters[column.filterKey]} placeholder={column.placeholder} onChange={(event) => handleBalFilter(column.filterKey, event.target.value)} />
+                            </label>
+                        ))}
+                    </PageFilterGroup>
+                )}
+            </PageFilterView>
+        );
+    }
 
     return (
         <div style={{ padding: '24px 32px', backgroundColor: '#ffffff', minHeight: 'calc(100vh - 58px)', textAlign: 'left' }}>
@@ -696,16 +806,15 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                                 setDraggedColumn={balanceLayout.setDraggedColumn}
                             />
                         )}
-                        {viewMode === 'movements' && (
-                            <button type="button" onClick={() => {
-                                setMovementFilterDraft({ ...appliedMovementFilters });
-                                setIsMovementFiltersOpen(true);
-                            }} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #2563eb', backgroundColor: '#eff6ff', color: '#1d4ed8', cursor: 'pointer', fontWeight: '600', fontSize: '13px' }}>
-                                Filtreler
-                            </button>
-                        )}
                     </div>
                 </div>
+
+                <PageViewTabs activeView="list" onChange={(view) => {
+                    if (view === 'filters') {
+                        if (viewMode === 'movements') setMovementFilterDraft({ ...appliedMovementFilters });
+                        setIsMovementFiltersOpen(true);
+                    }
+                }} />
 
                 <ExcelExportButton
                     permissionModule="stock-movements"
@@ -740,6 +849,7 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                 <p style={{ color: '#475569' }}>Stok verileri yükleniyor...</p>
             ) : viewMode === 'movements' ? (
                 <>
+                    {renderTableActions()}
                     <ColumnGroupingBar columns={MOVEMENT_COLUMNS} groupKeys={movementGrouping.groupKeys} setGroupKeys={movementGrouping.setGroupKeys} permissionModule="stock-movements" />
                     <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
                         <table style={{ width: `${totalMovementWidth}px`, minWidth: `${totalMovementWidth}px`, tableLayout: 'fixed', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
@@ -762,7 +872,7 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                                     <tr>
                                         <td colSpan={Math.max(1, visibleMovementColumns.length)} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
                                             {movements.length === 0
-                                                ? `Henüz stok hareketi yok. Alttaki "Ekle" butonunu veya ${shortcutMap.NEW_RECORD} kısayolunu kullanabilirsin.`
+                                                ? `Henüz stok hareketi yok. Tablonun üzerindeki "Ekle" butonunu veya ${shortcutMap.NEW_RECORD} kısayolunu kullanabilirsin.`
                                                 : 'Arama kriterine uygun hareket bulunamadı.'}
                                         </td>
                                     </tr>
@@ -811,6 +921,7 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                 </>
             ) : (
                 <>
+                    {renderTableActions()}
                     <ColumnGroupingBar columns={BALANCE_COLUMNS} groupKeys={balanceGrouping.groupKeys} setGroupKeys={balanceGrouping.setGroupKeys} permissionModule="stock-movements" />
                     <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
                         <table style={{ width: `${totalBalanceWidth}px`, minWidth: `${totalBalanceWidth}px`, tableLayout: 'fixed', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
@@ -825,13 +936,6 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                                             onResizeStart={(event) => resizeColumn(event, column.key, balanceColumnWidths, setBalanceColumnWidths)}
                                             onColumnDragStart={balanceLayout.setDraggedColumn} onColumnDrop={balanceLayout.moveColumn}
                                             style={{ width: `${balanceColumnWidths[column.key] ?? 120}px` }} />
-                                    ))}
-                                </tr>
-                                <tr style={{ backgroundColor: '#f8fafc', borderBottom: '2px solid #cbd5e1' }}>
-                                    {visibleBalanceColumns.map((column) => (
-                                        <th key={column.key} style={{ padding: '6px' }}>
-                                            {column.filterKey ? <input style={filterInputStyle} placeholder={column.placeholder} value={balFilters[column.filterKey]} onChange={(event) => handleBalFilter(column.filterKey, event.target.value)} /> : null}
-                                        </th>
                                     ))}
                                 </tr>
                             </thead>
@@ -875,37 +979,6 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                 </>
             )}
 
-            <div style={{ display: 'flex', gap: '10px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-                <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('stock-movements.create')}>
-                    Ekle ({shortcutMap.NEW_RECORD})
-                </ActionButton>
-
-                {viewMode === 'movements' && (
-                    <ActionButton
-                        action="edit"
-                        variant="edit"
-                        onClick={() => openEditModal(selectedMovement)}
-                        disabled={!selectedMovement || !hasPermission('stock-movements.update')}
-                    >
-                        Düzenle ({shortcutMap.EDIT_RECORD})
-                    </ActionButton>
-                )}
-                {viewMode === 'movements' && (
-                    <ActionButton
-                        action="detail"
-                        variant="secondary"
-                        onClick={() => setDetailMovement(selectedMovement)}
-                        disabled={!selectedMovement}
-                    >
-                        Detay
-                    </ActionButton>
-                )}
-
-                <span style={{ fontSize: '12px', color: '#64748b', marginLeft: 'auto' }}>
-                    Kısayollar: {shortcutMap.NEW_RECORD} (Yeni) • {shortcutMap.EDIT_RECORD} / Çift Tık / Sağ Tık (Düzenle) • {shortcutMap.SAVE_RECORD} (Kaydet) • {shortcutMap.CLOSE_MODAL} (Kapat)
-                </span>
-            </div>
-
             {contextMenu && (
                 <div style={{ position: 'fixed', top: contextMenu.y, left: contextMenu.x, backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 1000, minWidth: '200px', overflow: 'hidden', textAlign: 'left' }}>
                     <ActionButton action="edit" variant="secondary" disabled={!hasPermission('stock-movements.update')} onClick={() => openEditModal(contextMenu.mov)} style={{ display: 'block', width: '100%', justifyContent: 'flex-start', borderRadius: 0 }}>Düzenle ({contextMenu.mov.documentNo}) - {shortcutMap.EDIT_RECORD}</ActionButton>
@@ -914,64 +987,8 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                 </div>
             )}
 
-            {isMovementFiltersOpen && (
-                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2050, padding: '16px' }}>
-                    <section role="dialog" aria-modal="true" aria-labelledby="movement-filter-title" style={{ width: 'min(620px, 96vw)', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '22px', boxShadow: '0 12px 32px rgba(15,23,42,0.25)', textAlign: 'left' }}>
-                        <h2 id="movement-filter-title" style={{ margin: '0 0 14px', fontSize: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>Hareket Filtreleri</h2>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '4px' }}>Başlangıç Tarihi</label>
-                                <input type="date" value={movementFilterDraft.dateFrom} onChange={(e) => setMovementFilterDraft((draft) => ({ ...draft, dateFrom: e.target.value }))} style={inputStyle} />
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '4px' }}>Bitiş Tarihi</label>
-                                <input type="date" value={movementFilterDraft.dateTo} onChange={(e) => setMovementFilterDraft((draft) => ({ ...draft, dateTo: e.target.value }))} style={inputStyle} />
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '4px' }}>Depo</label>
-                                <select value={movementFilterDraft.warehouseId} onChange={(e) => setMovementFilterDraft((draft) => ({ ...draft, warehouseId: e.target.value }))} style={inputStyle}>
-                                    <option value="">Tümü</option>
-                                    {activeWarehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} - {warehouse.name}</option>)}
-                                </select>
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '4px' }}>Malzeme</label>
-                                <select value={movementFilterDraft.itemId} onChange={(e) => setMovementFilterDraft((draft) => ({ ...draft, itemId: e.target.value }))} style={inputStyle}>
-                                    <option value="">Tümü</option>
-                                    {activeItems.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
-                                </select>
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '4px' }}>Hareket Türü</label>
-                                <select value={movementFilterDraft.movementType} onChange={(e) => setMovementFilterDraft((draft) => ({ ...draft, movementType: e.target.value }))} style={inputStyle}>
-                                    <option value="">Tümü</option>
-                                    <option value="1">+ Stok Girişi</option>
-                                    <option value="2">- Stok Çıkışı</option>
-                                    <option value="warehouse-transfer">Depo Transferi</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '4px' }}>Fiş / Belge / Açıklama</label>
-                                <input value={movementFilterDraft.search} onChange={(e) => setMovementFilterDraft((draft) => ({ ...draft, search: e.target.value }))} placeholder="Ara..." style={inputStyle} />
-                            </div>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
-                            <button type="button" onClick={() => {
-                                setMovementFilterDraft({ ...appliedMovementFilters });
-                                setIsMovementFiltersOpen(false);
-                            }} style={{ padding: '8px 14px', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: '#ffffff', cursor: 'pointer' }}>İptal</button>
-                            <button type="button" onClick={() => {
-                                setAppliedMovementFilters({ ...movementFilterDraft });
-                                setMovPage(1);
-                                setIsMovementFiltersOpen(false);
-                            }} style={{ padding: '8px 16px', border: 'none', borderRadius: '6px', backgroundColor: '#2563eb', color: '#ffffff', cursor: 'pointer', fontWeight: '600' }}>Filtrele</button>
-                        </div>
-                    </section>
-                </div>
-            )}
-
             {isItemPickerOpen && (
-                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2100, padding: '16px' }}>
+                <div className="hys-full-page-editor">
                     <section role="dialog" aria-modal="true" aria-labelledby="movement-item-picker-title" style={{ width: 'min(760px, 96vw)', maxHeight: '88vh', overflow: 'auto', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '22px', boxShadow: '0 12px 32px rgba(15,23,42,0.25)', textAlign: 'left' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '14px' }}>
                             <div>
@@ -1018,7 +1035,7 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
             )}
 
             {detailMovement && (
-                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000 }}>
+                <div className="hys-full-page-editor">
                     <div style={{ width: 'min(620px, 94vw)', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '24px', boxShadow: '0 12px 32px rgba(0,0,0,0.2)' }}>
                         <h2 style={{ marginTop: 0, marginBottom: '14px', fontSize: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>Malzeme Hareket Detayı</h2>
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 18px', fontSize: '13px' }}>
@@ -1042,7 +1059,7 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
             )}
 
             {isModalOpen && (
-                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000 }}>
+                <div className="hys-full-page-editor">
                     <div style={{ width: 'min(540px, 94vw)', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '24px', boxShadow: '0 12px 32px rgba(0,0,0,0.2)', textAlign: 'left', maxHeight: '92vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0, marginBottom: '14px', fontSize: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
                             {editingId !== null ? `Stok Hareketi Düzenle (ID: ${editingId})` : 'Yeni Stok Hareketi'}
@@ -1115,36 +1132,48 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                                     <div />
                                 </div>
                             )}
+                            <div style={{ order: 1, marginTop: '4px', border: '1px solid #cbd5e1', borderRadius: '8px', overflow: 'hidden' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '10px 12px', backgroundColor: '#f8fafc', borderBottom: '1px solid #cbd5e1' }}>
+                                    <strong>Malzeme satırları</strong>
+                                    {editingId === null && !editingDocNo && <ActionButton action="add" variant="secondary" onClick={() => setMovementLines((current) => [...current, emptyMovementLine()])}>Satır Ekle</ActionButton>}
+                                </div>
+                                <div style={{ overflowX: 'auto' }}>
+                                    <table style={{ width: '100%', minWidth: '760px', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+                                        <thead><tr style={{ backgroundColor: '#f1f5f9' }}>
+                                            <th style={{ padding: '8px' }}>Malzeme *</th><th style={{ padding: '8px', width: '140px' }}>Miktar *</th><th style={{ padding: '8px', width: '150px' }}>Birim Fiyat</th><th style={{ padding: '8px', width: '130px' }}>Mevcut Stok</th><th style={{ padding: '8px', width: '100px' }}>İşlem</th>
+                                        </tr></thead>
+                                        <tbody>
+                                            {movementLines.map((line, index) => {
+                                                const lineItem = items.find((item) => item.id === Number(line.itemId));
+                                                const warehouseId = formData.operationType === 'warehouse-transfer' ? formData.fromWarehouseId : formData.warehouseId;
+                                                const stock = balances.find((balanceRow) => balanceRow.warehouseId === Number(warehouseId) && balanceRow.itemId === Number(line.itemId))?.currentStock ?? 0;
+                                                return (
+                                                    <tr key={index} style={{ borderTop: '1px solid #e2e8f0' }}>
+                                                        <td style={{ padding: '8px' }}>
+                                                            <button
+                                                                type="button"
+                                                                aria-label={lineItem ? `Malzemeyi değiştir: ${lineItem.name}` : 'Malzeme seç'}
+                                                                onClick={() => openItemPicker(index)}
+                                                                style={{ ...inputStyle, minHeight: '38px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', textAlign: 'left', cursor: 'pointer' }}
+                                                            >
+                                                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: lineItem ? '#1e293b' : '#64748b' }}>
+                                                                    {lineItem ? `${lineItem.code} - ${lineItem.name} (${lineItem.unit})` : 'Malzeme seçilmedi'}
+                                                                </span>
+                                                                <span style={{ flexShrink: 0, color: '#1d4ed8', fontWeight: '600' }}>{lineItem ? 'Değiştir' : 'Malzeme seç'}</span>
+                                                            </button>
+                                                        </td>
+                                                        <td style={{ padding: '8px' }}><input type="number" step="0.01" min="0.01" value={line.quantity} onChange={(event) => updateMovementLine(index, 'quantity', event.target.value)} required style={inputStyle} /></td>
+                                                        <td style={{ padding: '8px' }}><input type="number" step="0.01" min="0" value={line.unitPrice} onChange={(event) => updateMovementLine(index, 'unitPrice', event.target.value)} style={inputStyle} /></td>
+                                                        <td style={{ padding: '8px', color: '#0369a1' }}>{stock} {lineItem?.unit || ''}</td>
+                                                        <td style={{ padding: '8px' }}>{editingId === null && !editingDocNo && <ActionButton action="delete" variant="danger" disabled={movementLines.length <= 1} onClick={() => setMovementLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Kaldır</ActionButton>}</td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                                <div>
-                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Malzeme *</label>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px' }}>
-                                        <div style={{ ...inputStyle, minHeight: '20px', color: selectedItem ? '#1e293b' : '#64748b' }}>
-                                            {selectedItem ? `${selectedItem.code} - ${selectedItem.name} (${selectedItem.unit})` : 'Malzeme seçilmedi'}
-                                        </div>
-                                        <button type="button" onClick={openItemPicker} style={{ padding: '8px 12px', border: '1px solid #2563eb', borderRadius: '6px', backgroundColor: '#eff6ff', color: '#1d4ed8', cursor: 'pointer', fontWeight: '600' }}>
-                                            Malzeme Seç
-                                        </button>
-                                    </div>
-                                    <input type="hidden" name="itemId" value={formData.itemId} required />
-                                </div>
-                            </div>
-
-                            <div style={{ padding: '8px 12px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '6px', fontSize: '13px', color: '#0369a1' }}>
-                                {formData.operationType === 'warehouse-transfer'
-                                    ? <>Kaynak Depodaki Mevcut Stok:{' '}<strong>{balances.find((b) => b.warehouseId === Number(formData.fromWarehouseId) && b.itemId === Number(formData.itemId))?.currentStock || 0} {selectedItemObj?.unit || ''}</strong></>
-                                    : <>Seçili Depodaki Mevcut Stok:{' '}<strong>{selectedBalanceInfo ? selectedBalanceInfo.currentStock : 0} {selectedItemObj?.unit || ''}</strong></>}
-                            </div>
-
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
-                                <div>
-                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Miktar *</label>
-                                    <input type="number" step="0.01" min="0.01" placeholder="Örn: 10" value={formData.quantity} onChange={(e) => setFormData({ ...formData, quantity: e.target.value })} required style={inputStyle} />
-                                </div>
-                                <div>
-                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Birim Fiyat</label>
-                                    <input type="number" step="0.01" min="0" value={formData.unitPrice} onChange={(e) => setFormData({ ...formData, unitPrice: e.target.value })} style={inputStyle} />
-                                </div>
                                 <div>
                                     <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Fiş / Belge No</label>
                                     <input type="text" placeholder="Otomatik" value={formData.documentNo} onChange={(e) => setFormData({ ...formData, documentNo: e.target.value })} style={inputStyle} />
@@ -1172,7 +1201,7 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                                 <input type="text" placeholder="Örn: Tedarikçi alımı / Şantiye çıkışı" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} style={inputStyle} />
                             </div>
 
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
+                            <div style={{ order: 2, display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                                 <ActionButton action="cancel" variant="secondary" onClick={() => setIsModalOpen(false)}>
                                     Vazgeç ({shortcutMap.CLOSE_MODAL})
                                 </ActionButton>

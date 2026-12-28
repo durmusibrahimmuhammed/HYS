@@ -55,6 +55,8 @@ export default function ActionButton({
         <button
             type={type}
             className={`hys-action-button hys-action-button--${variant}${className ? ` ${className}` : ''}`}
+            data-new-record={action === 'add' ? 'true' : undefined}
+            data-popup-close={action === 'cancel' ? 'true' : undefined}
             {...props}
         >
             {iconName && ICON_PATHS[iconName] ? (

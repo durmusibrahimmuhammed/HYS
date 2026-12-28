@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { apiFetch } from '../apiClient';
 import { formatPermissionSources, getDirectOverrideValue } from '../utils/userPermissionDiagnostics.js';
 import ActionButton from '../components/ActionButton';
+import PageFilterView, { PageFilterGroup } from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 
 const ADMIN_URL = 'https://localhost:7027/api/admin';
 const emptyUser = { userName: '', displayName: '', password: '', roleId: '', roleIds: [], isActive: true };
@@ -23,6 +25,7 @@ export default function UserAdminPage() {
     const [userFilter, setUserFilter] = useState('active');
     const [roleFilter, setRoleFilter] = useState('active');
     const [groupFilter, setGroupFilter] = useState('active');
+    const [isFilterView, setIsFilterView] = useState(false);
     const [userPermissionDetail, setUserPermissionDetail] = useState(null);
 
     const load = async () => {
@@ -190,19 +193,43 @@ export default function UserAdminPage() {
     const inputStyle = { padding: '9px 10px', border: '1px solid #cbd5e1', borderRadius: 6, font: 'inherit', minWidth: 0 };
     const buttonStyle = { padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: 6, background: '#fff', color: '#334155', cursor: 'pointer', fontWeight: 600 };
 
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="Kullanıcı ve Yetki Yönetimi"
+                onApply={() => setIsFilterView(false)}
+                onClear={() => { setUserFilter('all'); setRoleFilter('all'); setGroupFilter('all'); }}
+            >
+                {[
+                    ['Kullanıcılar', 'Kullanıcı durumu', userFilter, setUserFilter],
+                    ['Roller', 'Rol durumu', roleFilter, setRoleFilter],
+                    ['Gruplar', 'Grup durumu', groupFilter, setGroupFilter],
+                ].map(([title, label, value, setter]) => (
+                    <PageFilterGroup title={title} key={title}>
+                        <label className="hys-page-filter-field">
+                            {label}
+                            <select value={value} onChange={(event) => setter(event.target.value)}>
+                                <option value="all">Tümü</option>
+                                <option value="active">Etkin</option>
+                                <option value="inactive">Pasif</option>
+                            </select>
+                        </label>
+                    </PageFilterGroup>
+                ))}
+            </PageFilterView>
+        );
+    }
+
     return (
         <main style={{ maxWidth: 1200, margin: '0 auto', padding: '28px 32px', fontFamily: 'system-ui, sans-serif', color: '#0f172a' }}>
             <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                 <div><h1 style={{ margin: 0, fontSize: 23 }}>Kullanıcı ve Yetki Yönetimi</h1><p style={{ margin: '6px 0 0', color: '#64748b', fontSize: 13 }}>Rollere modül ve işlem izinleri verin; kullanıcıları bir role bağlayın.</p></div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" onClick={() => setTab('users')} style={{ ...buttonStyle, background: tab === 'users' ? '#dbeafe' : '#fff' }}>Kullanıcılar</button><button type="button" onClick={() => setTab('roles')} style={{ ...buttonStyle, background: tab === 'roles' ? '#dbeafe' : '#fff' }}>Roller ve izinler</button><button type="button" onClick={() => setTab('groups')} style={{ ...buttonStyle, background: tab === 'groups' ? '#dbeafe' : '#fff' }}>Gruplar</button></div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button type="button" onClick={() => setTab('users')} style={{ ...buttonStyle, background: tab === 'users' ? '#dbeafe' : '#fff' }}>Kullanıcılar</button><button type="button" onClick={() => setTab('roles')} style={{ ...buttonStyle, background: tab === 'roles' ? '#dbeafe' : '#fff' }}>Roller ve izinler</button><button type="button" onClick={() => setTab('groups')} style={{ ...buttonStyle, background: tab === 'groups' ? '#dbeafe' : '#fff' }}>Gruplar</button><PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} /></div>
             </header>
             {error && <div role="alert" style={{ marginTop: 14, padding: 10, borderRadius: 7, background: '#fef2f2', color: '#b91c1c', fontSize: 13 }}>{error}</div>}
             {notice && <div role="status" style={{ marginTop: 14, padding: 10, borderRadius: 7, background: '#ecfdf5', color: '#166534', fontSize: 13 }}>{notice}</div>}
 
             {tab === 'users' ? <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(280px, 380px)', gap: 20, marginTop: 20, alignItems: 'start' }}>
-                <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end' }}>
-                    <select value={userFilter} onChange={(event) => setUserFilter(event.target.value)} style={inputStyle} aria-label="Kullanıcı durumu filtresi"><option value="all">Tüm kullanıcılar</option><option value="active">Etkin kullanıcılar</option><option value="inactive">Pasif kullanıcılar</option></select>
-                </div>
                 <section style={{ overflowX: 'auto', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 9 }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}><thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>{['Kullanıcı', 'Ad Soyad', 'Rol', 'Gruplar', 'Durum', ''].map((title) => <th key={title} style={{ padding: 10, borderBottom: '1px solid #e2e8f0' }}>{title}</th>)}</tr></thead><tbody>
                         {users.filter((user) => userFilter === 'all' || (userFilter === 'active' ? user.isActive : !user.isActive)).map((user) => <tr key={user.id} style={{ borderBottom: '1px solid #f1f5f9' }}><td style={{ padding: 10 }}>{user.userName}</td><td style={{ padding: 10 }}>{user.displayName}</td><td style={{ padding: 10 }}>{user.isSystemAdmin ? 'Admin · Tam yetki' : (user.roleNames || [user.roleName]).join(', ')}</td><td style={{ padding: 10 }}>{(user.groupNames || []).join(', ') || '—'}</td><td style={{ padding: 10, color: user.isActive ? '#166534' : '#991b1b' }}>{user.isActive ? 'Etkin' : 'Kapalı'}</td><td style={{ padding: 10, display: 'flex', gap: 6 }}><ActionButton action="edit" variant="edit" onClick={() => openUserPermissions(user)}>Düzenle</ActionButton>{!user.isSystemAdmin && <button type="button" disabled={busy} style={buttonStyle} onClick={() => setStatus('users', user, !user.isActive)}>{user.isActive ? 'Devre dışı bırak' : 'Etkinleştir'}</button>}</td></tr>)}
@@ -258,7 +285,7 @@ export default function UserAdminPage() {
                     </table>
                 </section>}
             </div> : tab === 'roles' ? <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 300px) minmax(0, 1fr)', gap: 20, marginTop: 20, alignItems: 'start' }}>
-                <section style={{ padding: 14, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 9 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><strong>Roller</strong><select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} style={{ ...inputStyle, padding: '6px' }}><option value="all">Tümü</option><option value="active">Etkin</option><option value="inactive">Pasif</option></select></div><div style={{ display: 'grid', gap: 7, marginTop: 10 }}>
+                <section style={{ padding: 14, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 9 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><strong>Roller</strong></div><div style={{ display: 'grid', gap: 7, marginTop: 10 }}>
                     {[
                         ...roles.filter((role) => role.isSystemAdmin),
                         ...roles.filter((role) => role.isDefaultRole),
@@ -284,7 +311,7 @@ export default function UserAdminPage() {
                 </form>
             </div> : <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 300px) minmax(0, 1fr)', gap: 20, marginTop: 20, alignItems: 'start' }}>
                 <section style={{ padding: 14, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 9 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><strong>Gruplar</strong><select value={groupFilter} onChange={(event) => setGroupFilter(event.target.value)} style={{ ...inputStyle, padding: '6px' }}><option value="all">Tümü</option><option value="active">Etkin</option><option value="inactive">Pasif</option></select></div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><strong>Gruplar</strong></div>
                     <div style={{ display: 'grid', gap: 7, marginTop: 10 }}>
                         {groups.filter((group) => groupFilter === 'all' || (groupFilter === 'active' ? group.isActive : !group.isActive)).map((group) => <div key={group.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 6 }}><button type="button" onClick={() => setGroupForm({ ...group, roleId: group.roleId ? String(group.roleId) : '', roleIds: group.roleIds || (group.roleId ? [group.roleId] : []), permissionOverrides: [...group.permissionOverrides] })} style={{ ...buttonStyle, textAlign: 'left', background: groupForm.id === group.id ? '#dbeafe' : '#fff' }}>{group.isEveryone ? '🔒 ' : ''}{group.name} · {group.users?.length ?? group.userIds?.length ?? 0} kullanıcı</button>{!group.isEveryone && <button type="button" disabled={busy} onClick={() => setStatus('groups', group, !group.isActive)} style={buttonStyle}>{group.isActive ? 'Pasif yap' : 'Etkin yap'}</button>}</div>)}
                         <ActionButton action="add" variant="secondary" onClick={() => setGroupForm(emptyGroup)}>Yeni Grup</ActionButton>

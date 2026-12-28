@@ -139,6 +139,7 @@ namespace HYS.Controllers
                     m.DocumentNo,
                     m.MovementType,
                     m.WarehouseId,
+                    m.ItemId,
                     WarehouseCode = m.Warehouse != null ? m.Warehouse.Code : "",
                     WarehouseName = m.Warehouse != null ? m.Warehouse.Name : ""
                 })
@@ -146,7 +147,7 @@ namespace HYS.Controllers
 
             var items = movements.Select(m =>
             {
-                var pair = transferPairs.Where(t => t.DocumentNo == m.DocumentNo).ToList();
+                var pair = transferPairs.Where(t => t.DocumentNo == m.DocumentNo && t.ItemId == m.ItemId).ToList();
                 var outMov = pair.FirstOrDefault(t => t.MovementType == ItemMovementType.Out);
                 var inMov = pair.FirstOrDefault(t => t.MovementType == ItemMovementType.In);
                 var isTransfer = m.DocumentNo.StartsWith("TRF-", StringComparison.OrdinalIgnoreCase);
@@ -247,6 +248,109 @@ namespace HYS.Controllers
             return Ok(new { warehouseId, itemId, currentStock });
         }
 
+        [HttpPost("batch")]
+        public async Task<ActionResult<object>> CreateMovementBatch([FromBody] ItemMovementBatchRequest request, CancellationToken cancellationToken)
+        {
+            if (request.Lines is null || request.Lines.Count == 0)
+                return BadRequest(new { message = "En az bir malzeme satırı eklenmelidir." });
+            if (request.MovementDate == default)
+                return BadRequest(new { message = "İşlem tarihi zorunludur." });
+
+            var isTransfer = string.Equals(request.OperationType, "warehouse-transfer", StringComparison.OrdinalIgnoreCase);
+            if (!isTransfer && request.MovementType is not (ItemMovementType.In or ItemMovementType.Out))
+                return BadRequest(new { message = "Geçerli bir stok hareket türü seçilmelidir." });
+            if (isTransfer && request.FromWarehouseId == request.ToWarehouseId)
+                return BadRequest(new { message = "Kaynak depo ile hedef depo aynı olamaz." });
+
+            var warehouseIds = isTransfer
+                ? new[] { request.FromWarehouseId, request.ToWarehouseId }
+                : new[] { request.WarehouseId };
+            if (warehouseIds.Any(id => id <= 0) ||
+                !await _context.Warehouses.AnyAsync(w => w.Id == warehouseIds[0] && w.IsActive, cancellationToken) ||
+                (isTransfer && !await _context.Warehouses.AnyAsync(w => w.Id == warehouseIds[1] && w.IsActive, cancellationToken)))
+                return BadRequest(new { message = "Etkin bir depo seçilmelidir." });
+
+            foreach (var line in request.Lines)
+            {
+                if (line.ItemId <= 0 || line.Quantity <= 0 || line.UnitPrice < 0)
+                    return BadRequest(new { message = "Her malzeme satırında geçerli bir malzeme, sıfırdan büyük miktar ve negatif olmayan birim fiyat girilmelidir." });
+                if (line.Description?.Length > 2000)
+                    return BadRequest(new { message = "Satır açıklaması en fazla 2000 karakter olabilir." });
+                if (!await _context.Items.AnyAsync(item => item.Id == line.ItemId && item.IsActive, cancellationToken))
+                    return BadRequest(new { message = $"Satırdaki malzeme ({line.ItemId}) bulunamadı veya kullanım dışı." });
+            }
+
+            var stockOut = isTransfer || request.MovementType == ItemMovementType.Out;
+            if (stockOut)
+            {
+                var warehouseId = isTransfer ? request.FromWarehouseId : request.WarehouseId;
+                foreach (var group in request.Lines.GroupBy(line => line.ItemId))
+                {
+                    var currentStock = await GetStockExcludingIdsAsync(warehouseId, group.Key);
+                    var requestedQuantity = group.Sum(line => line.Quantity);
+                    if (currentStock < requestedQuantity)
+                    {
+                        var itemName = await _context.Items.Where(item => item.Id == group.Key).Select(item => item.Name).FirstAsync(cancellationToken);
+                        return BadRequest(new { message = $"{itemName}: yetersiz stok. Mevcut miktar: {currentStock}, istenen: {requestedQuantity}." });
+                    }
+                }
+            }
+
+            var documentNo = string.IsNullOrWhiteSpace(request.DocumentNo)
+                ? $"{(isTransfer ? "TRF" : "FIS")}-{DateTime.UtcNow:yyyyMMddHHmmssfff}"
+                : request.DocumentNo.Trim();
+            if (isTransfer)
+            {
+                if (!documentNo.StartsWith("TRF-", StringComparison.OrdinalIgnoreCase)) documentNo = $"TRF-{documentNo}";
+                if (await _context.ItemMovements.AnyAsync(movement => movement.DocumentNo == documentNo, cancellationToken))
+                    return BadRequest(new { message = $"'{documentNo}' belge numarası daha önce kullanılmış." });
+            }
+
+            var createdAt = DateTime.UtcNow;
+            var movements = request.Lines.SelectMany(line =>
+            {
+                var description = string.IsNullOrWhiteSpace(line.Description) ? request.Description : line.Description;
+                var from = new ItemMovement
+                {
+                    DocumentNo = documentNo,
+                    MovementDate = request.MovementDate,
+                    MovementType = isTransfer ? ItemMovementType.Out : request.MovementType,
+                    WarehouseId = isTransfer ? request.FromWarehouseId : request.WarehouseId,
+                    ItemId = line.ItemId,
+                    Quantity = line.Quantity,
+                    UnitPrice = line.UnitPrice,
+                    Description = description,
+                    SourceType = request.SourceType,
+                    ExternalReferenceId = request.ExternalReferenceId,
+                    CreatedAt = createdAt,
+                };
+                if (!isTransfer) return new[] { from };
+
+                var to = new ItemMovement
+                {
+                    DocumentNo = documentNo,
+                    MovementDate = request.MovementDate,
+                    MovementType = ItemMovementType.In,
+                    WarehouseId = request.ToWarehouseId,
+                    ItemId = line.ItemId,
+                    Quantity = line.Quantity,
+                    UnitPrice = line.UnitPrice,
+                    Description = description,
+                    SourceType = request.SourceType,
+                    ExternalReferenceId = request.ExternalReferenceId,
+                    CreatedAt = createdAt,
+                };
+                return new[] { from, to };
+            }).ToList();
+
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            _context.ItemMovements.AddRange(movements);
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return Ok(new { documentNo, count = request.Lines.Count });
+        }
+
         // 3. Yeni stok giriş / çıkış hareketi ekle
         [HttpPost]
         public async Task<ActionResult<ItemMovement>> CreateMovement(ItemMovement movement)
@@ -330,7 +434,7 @@ namespace HYS.Controllers
                 .ToListAsync();
 
             var transfers = trfMovements
-                .GroupBy(m => m.DocumentNo)
+                .GroupBy(m => new { m.DocumentNo, m.ItemId })
                 .Select(g =>
                 {
                     var outMov = g.FirstOrDefault(x => x.MovementType == ItemMovementType.Out);
@@ -339,7 +443,7 @@ namespace HYS.Controllers
 
                     return new
                     {
-                        DocumentNo = g.Key,
+                        DocumentNo = g.Key.DocumentNo,
                         MovementDate = refMov.MovementDate,
                         FromWarehouseId = outMov?.WarehouseId ?? 0,
                         FromWarehouseCode = outMov?.Warehouse?.Code ?? "",
@@ -351,7 +455,7 @@ namespace HYS.Controllers
                         ItemCode = refMov.Item?.Code ?? "",
                         ItemName = refMov.Item?.Name ?? "",
                         ItemUnit = refMov.Item?.Unit ?? "",
-                        Quantity = refMov.Quantity,
+                        Quantity = g.Where(x => x.MovementType == ItemMovementType.Out).Sum(x => x.Quantity),
                         UnitPrice = refMov.UnitPrice,
                         Description = refMov.Description,
                         SourceType = refMov.SourceType,
@@ -492,6 +596,74 @@ namespace HYS.Controllers
 
             return Ok(new { DocumentNo = documentNo });
         }
+
+        [HttpPut("transfer/{documentNo}/{itemId:int}")]
+        public async Task<IActionResult> UpdateTransferLine(
+            string documentNo,
+            int itemId,
+            [FromBody] TransferRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (request.Quantity <= 0)
+                return BadRequest(new { message = "Transfer miktarı 0'dan büyük olmalıdır." });
+            if (request.FromWarehouseId == request.ToWarehouseId)
+                return BadRequest(new { message = "Kaynak depo ile hedef depo aynı olamaz." });
+
+            var oldLines = await _context.ItemMovements
+                .Where(movement => movement.DocumentNo == documentNo && movement.ItemId == itemId)
+                .ToListAsync(cancellationToken);
+            if (!oldLines.Any(movement => movement.MovementType == ItemMovementType.Out) ||
+                !oldLines.Any(movement => movement.MovementType == ItemMovementType.In))
+                return NotFound(new { message = "Transfer malzeme satırı bulunamadı." });
+
+            if (!await _context.Warehouses.AnyAsync(warehouse => warehouse.Id == request.FromWarehouseId && warehouse.IsActive, cancellationToken) ||
+                !await _context.Warehouses.AnyAsync(warehouse => warehouse.Id == request.ToWarehouseId && warehouse.IsActive, cancellationToken) ||
+                !await _context.Items.AnyAsync(item => item.Id == request.ItemId && item.IsActive, cancellationToken))
+                return BadRequest(new { message = "Etkin bir kaynak depo, hedef depo ve malzeme seçilmelidir." });
+
+            var oldIds = oldLines.Select(movement => movement.Id).ToArray();
+            var stock = await GetStockExcludingIdsAsync(request.FromWarehouseId, request.ItemId, oldIds);
+            if (stock < request.Quantity)
+                return BadRequest(new { message = $"Kaynak depoda yetersiz stok! Mevcut miktar: {stock}" });
+
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            _context.ItemMovements.RemoveRange(oldLines);
+            var description = request.Description;
+            var createdAt = DateTime.UtcNow;
+            _context.ItemMovements.AddRange(
+                new ItemMovement
+                {
+                    DocumentNo = documentNo,
+                    MovementDate = request.MovementDate,
+                    MovementType = ItemMovementType.Out,
+                    WarehouseId = request.FromWarehouseId,
+                    ItemId = request.ItemId,
+                    Quantity = request.Quantity,
+                    UnitPrice = request.UnitPrice,
+                    Description = description,
+                    SourceType = request.SourceType,
+                    ExternalReferenceId = request.ExternalReferenceId,
+                    CreatedAt = createdAt,
+                },
+                new ItemMovement
+                {
+                    DocumentNo = documentNo,
+                    MovementDate = request.MovementDate,
+                    MovementType = ItemMovementType.In,
+                    WarehouseId = request.ToWarehouseId,
+                    ItemId = request.ItemId,
+                    Quantity = request.Quantity,
+                    UnitPrice = request.UnitPrice,
+                    Description = description,
+                    SourceType = request.SourceType,
+                    ExternalReferenceId = request.ExternalReferenceId,
+                    CreatedAt = createdAt,
+                });
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Ok(new { DocumentNo = documentNo });
+        }
+
         // 8. Belirli bir malzemenin hareketlerini SAYFA SAYFA getir (Sunucu Taraflı Pagination)
         [HttpGet("by-item/{itemId}")]
         public async Task<ActionResult<object>> GetMovementsByItem(
@@ -561,5 +733,28 @@ namespace HYS.Controllers
         public string? Description { get; set; }
         public DataSourceType SourceType { get; set; } = DataSourceType.Manual;
         public string? ExternalReferenceId { get; set; }
+    }
+
+    public sealed class ItemMovementBatchRequest
+    {
+        public string? DocumentNo { get; set; }
+        public DateTime MovementDate { get; set; } = DateTime.UtcNow;
+        public string? OperationType { get; set; }
+        public ItemMovementType MovementType { get; set; } = ItemMovementType.In;
+        public int WarehouseId { get; set; }
+        public int FromWarehouseId { get; set; }
+        public int ToWarehouseId { get; set; }
+        public string? Description { get; set; }
+        public DataSourceType SourceType { get; set; } = DataSourceType.Manual;
+        public string? ExternalReferenceId { get; set; }
+        public List<ItemMovementBatchLineRequest>? Lines { get; set; }
+    }
+
+    public sealed class ItemMovementBatchLineRequest
+    {
+        public int ItemId { get; set; }
+        public decimal Quantity { get; set; }
+        public decimal UnitPrice { get; set; }
+        public string? Description { get; set; }
     }
 }

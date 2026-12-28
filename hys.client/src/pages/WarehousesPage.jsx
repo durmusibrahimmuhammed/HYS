@@ -10,6 +10,8 @@ import useTableGrouping from '../hooks/useTableGrouping';
 import useTablePreferences from '../hooks/useTablePreferences';
 import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 
 const API_URL = 'https://localhost:7027/api/warehouses';
 
@@ -29,18 +31,6 @@ const inputStyle = {
     border: '1px solid #cbd5e1',
     backgroundColor: '#ffffff',
     color: '#1e293b',
-};
-
-const filterInputStyle = {
-    width: '100%',
-    padding: '5px 7px',
-    boxSizing: 'border-box',
-    borderRadius: '4px',
-    border: '1px solid #cbd5e1',
-    backgroundColor: '#ffffff',
-    color: '#1e293b',
-    fontSize: '12px',
-    fontWeight: 'normal',
 };
 
 const emptyForm = {
@@ -93,6 +83,7 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
     const [pageSize, setPageSize] = useState(10);
 
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
     const [contextMenu, setContextMenu] = useState(null);
@@ -411,6 +402,31 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
         { key: 'isActive', label: 'Durum', filterKey: 'status', placeholder: 'Aktif/Pasif', cell: (w) => w.isActive ? 'Aktif' : 'Pasif' },
     ];
 
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="Ambar Listesi"
+                onApply={() => setIsFilterView(false)}
+                onClear={clearFilters}
+            >
+                {warehouseColumns.map((column) => (
+                    <label className="hys-page-filter-field" key={column.filterKey}>
+                        {column.label}
+                        {column.filterKey === 'status' ? (
+                            <select value={filters.status} onChange={(event) => handleFilterChange('status', event.target.value)}>
+                                <option value="">Tümü</option>
+                                <option value="Aktif">Aktif</option>
+                                <option value="Pasif">Pasif</option>
+                            </select>
+                        ) : (
+                            <input value={filters[column.filterKey]} placeholder={column.placeholder} onChange={(event) => handleFilterChange(column.filterKey, event.target.value)} />
+                        )}
+                    </label>
+                ))}
+            </PageFilterView>
+        );
+    }
+
     const visibleOrderedColumns = columnOrder
         .filter(isColumnVisible)
         .map((key) => warehouseColumns.find((column) => column.key === key))
@@ -445,17 +461,11 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
                         setDraggedColumn={setDraggedColumn}
                     />
                 </h2>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
                 <div style={{ fontSize: '13px', color: '#64748b' }}>
                     
                     Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{warehouses.length}</strong>
-                    {hasActiveFilter && (
-                        <button
-                            onClick={clearFilters}
-                            style={{ marginLeft: '10px', padding: '4px 10px', fontSize: '12px', backgroundColor: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer' }}
-                        >
-                            Filtreleri Temizle
-                        </button>
-                    )}
+                    {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
                 </div>
             </div>
             
@@ -469,6 +479,13 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
                 <p style={{ color: '#475569' }}>Depolar yükleniyor...</p>
             ) : (
                 <>
+                    <div className="hys-table-actions" role="toolbar" aria-label="Depo tablosu işlemleri">
+                        <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('warehouses.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
+                        <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedWarehouse)} disabled={!selectedWarehouse || !hasPermission('warehouses.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                        <span className="hys-table-actions__hint">
+                            Kısayollar: {shortcutMap.NEW_RECORD} (Yeni) · {shortcutMap.EDIT_RECORD} / Çift Tık / Sağ Tık (Düzenle) · {shortcutMap.SAVE_RECORD} (Kaydet) · {shortcutMap.CLOSE_MODAL} (Kapat)
+                        </span>
+                    </div>
                     <ColumnGroupingBar columns={warehouseColumns} groupKeys={warehouseGrouping.groupKeys} setGroupKeys={warehouseGrouping.setGroupKeys} permissionModule="warehouses" />
                     <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
 
@@ -507,27 +524,13 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
                                         ))}
                                     </tr>
 
-                                    <tr style={{ backgroundColor: '#f8fafc', borderBottom: '2px solid #cbd5e1' }}>
-                                        {visibleOrderedColumns.map((column) => (
-                                            <th key={column.key} style={{ padding: '6px' }}>
-                                                <input
-                                                    style={filterInputStyle}
-                                                    placeholder={column.placeholder}
-                                                    value={filters[column.filterKey]}
-                                                    onChange={(event) =>
-                                                        handleFilterChange(column.filterKey, event.target.value)
-                                                    }
-                                                />
-                                            </th>
-                                        ))}
-                                    </tr>
                                 </thead>
                             <tbody>
                                 {tableRows.length === 0 ? (
                                     <tr>
                                             <td colSpan={Math.max(1, visibleColumnCount)} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
                                             {warehouses.length === 0
-                                                ? `Henüz kayıtlı depo yok. Alttaki "Ekle" butonunu veya ${shortcutMap.NEW_RECORD} kısayolunu kullanabilirsin.`
+                                                ? `Henüz kayıtlı depo yok. Tablonun üzerindeki "Ekle" butonunu veya ${shortcutMap.NEW_RECORD} kısayolunu kullanabilirsin.`
                                                 : 'Arama kriterine uygun depo bulunamadı.'}
                                         </td>
                                     </tr>
@@ -602,25 +605,6 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
                 </>
             )}
 
-            <div style={{ display: 'flex', gap: '10px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-                <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('warehouses.create')}>
-                    Ekle ({shortcutMap.NEW_RECORD})
-                </ActionButton>
-
-                <ActionButton
-                    action="edit"
-                    variant="edit"
-                    onClick={() => openEditModal(selectedWarehouse)}
-                    disabled={!selectedWarehouse || !hasPermission('warehouses.update')}
-                >
-                    Düzenle ({shortcutMap.EDIT_RECORD})
-                </ActionButton>
-
-                <span style={{ fontSize: '12px', color: '#64748b', marginLeft: 'auto' }}>
-                    Kısayollar: {shortcutMap.NEW_RECORD} (Yeni) • {shortcutMap.EDIT_RECORD} / Çift Tık / Sağ Tık (Düzenle) • {shortcutMap.SAVE_RECORD} (Kaydet) • {shortcutMap.CLOSE_MODAL} (Kapat)
-                </span>
-            </div>
-
             {contextMenu && (
                 <div style={{ position: 'fixed', top: contextMenu.y, left: contextMenu.x, backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 1000, minWidth: '190px', overflow: 'hidden', textAlign: 'left' }}>
                     <ActionButton action="edit" variant="secondary" disabled={!hasPermission('warehouses.update')} onClick={() => openEditModal(contextMenu.warehouse)} style={{ display: 'block', width: '100%', justifyContent: 'flex-start', borderRadius: 0 }}>Düzenle ({contextMenu.warehouse.code}) - {shortcutMap.EDIT_RECORD}</ActionButton>
@@ -629,7 +613,7 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
             )}
 
             {isModalOpen && (
-                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000 }}>
+                <div className="hys-full-page-editor">
                     <div style={{ width: 'min(480px, 92vw)', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '24px', boxShadow: '0 12px 32px rgba(0,0,0,0.2)', textAlign: 'left' }}>
                         <h2 style={{ marginTop: 0, marginBottom: '16px', fontSize: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
                             {editingId !== null ? `Depo Düzenle (ID: ${editingId})` : 'Yeni Depo Ekle'}

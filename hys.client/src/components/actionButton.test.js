@@ -13,7 +13,7 @@ test('global action button exposes consistent icons and visible labels', async (
 });
 
 test('API response reader safely handles JSON and plain-text errors', async () => {
-    const { readApiJson } = await import('../apiClient.js');
+    const { getApiErrorMessage, readApiJson } = await import('../apiClient.js');
 
     const json = await readApiJson({
         text: async () => JSON.stringify({ message: 'USD için geçerli alış kuru bulunamadı.' }),
@@ -25,6 +25,22 @@ test('API response reader safely handles JSON and plain-text errors', async () =
             text: async () => 'System.InvalidOperationException: USD için geçerli alış kuru bulunamadı.',
         }, 'Finans hareketi kaydedilemedi.'),
         /USD için geçerli alış kuru bulunamadı/
+    );
+    assert.equal(
+        getApiErrorMessage({ title: 'One or more validation errors occurred.', errors: { Lines: ['Satır 1: etkin bir para birimi seçilmelidir.'] } }, 'Finans hareketi kaydedilemedi.'),
+        'Lines: Satır 1: etkin bir para birimi seçilmelidir.'
+    );
+    assert.match(
+        getApiErrorMessage({ traceId: 'test-trace' }, 'Finans hareketi kaydedilemedi.', 500),
+        /HTTP 500.*test-trace/
+    );
+    assert.equal(
+        getApiErrorMessage({ message: 'Cari hesabı bulunamadı.' }, 'Finans hareketi kaydedilemedi.', 400),
+        'Cari hesabı bulunamadı. (HTTP 400)'
+    );
+    assert.equal(
+        getApiErrorMessage({ detail: 'SqlException: INSERT failed.', traceId: 'finance-trace' }, 'Finans hareketi kaydedilemedi.', 500),
+        'SqlException: INSERT failed. (HTTP 500, izleme kodu: finance-trace)'
     );
 });
 
@@ -47,10 +63,10 @@ test('finance movement and line footers use labeled global action buttons', asyn
     assert.doesNotMatch(page, /<button[^>]*className="finance-primary"/);
     assert.doesNotMatch(page, /<button[^>]*onClick=\{\(\) => openLineEditor\(\)\}/);
     assert.doesNotMatch(page, /<button[^>]*onClick=\{\(\) => removeLine\(index\)\}/);
-    assert.match(page, /<ActionButton action="cancel" variant="secondary" onClick=\{closeEditor\}>Vazgeç<\/ActionButton>\s*<ActionButton action="save" type="submit"/);
-    assert.match(page, /<div className="finance-lines-header"><h3>Hareket satırları<\/h3><ActionButton action="add" onClick=\{\(\) => openLineEditor\(\)\}>Satır Ekle<\/ActionButton><\/div>/);
-    assert.match(page, /<ActionButton action="save" type="submit"/);
-    assert.match(page, /<ActionButton action=\{editingLineIndex === null \? 'add' : 'edit'\} type="submit">/);
+    assert.match(page, /<ActionButton action="cancel" variant="secondary" onClick=\{closeEditor\}>Vazgeç<\/ActionButton>\s*<ActionButton action="save" variant="secondary" type="submit"/);
+    assert.match(page, /<div className="finance-lines-header"><h3>Hareket satırları<\/h3>\s*<ActionButton action="add" variant="secondary"\s+onClick=\{\(\) => openLineEditor\(\)\}>Satır Ekle<\/ActionButton><\/div>/);
+    assert.match(page, /<ActionButton action="save" variant="secondary" type="submit"/);
+    assert.match(page, /<ActionButton action=\{editingLineIndex === null \? 'add' : 'edit'\} variant="secondary" type="submit">/);
     assert.match(page, /\{editingLineIndex === null \? 'Satırı ekle' : 'Satırı güncelle'\}/);
 });
 
@@ -75,7 +91,7 @@ test('all client JSX files avoid legacy target action buttons and icon-only symb
         const content = await read(file, 'utf8');
         assert.doesNotMatch(
             content,
-            /<button[^>]*>[^<]*(Ekle|Düzenle|Sil|Yenile|Vazgeç|İptal)[^<]*<\/button>/,
+            /<button(?![^>]*role="menuitem")[^>]*>[^<]*(Ekle|Düzenle|Sil|Yenile|Vazgeç|İptal)[^<]*<\/button>/,
             `${file} contains a legacy action button`
         );
         assert.doesNotMatch(

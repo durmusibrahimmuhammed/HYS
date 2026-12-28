@@ -1,4 +1,4 @@
-import { apiFetch } from '../apiClient';
+import { apiFetch, readApiError } from '../apiClient';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import ExcelExportButton from '../components/ExcelExportButton';
@@ -10,6 +10,8 @@ import useTableGrouping from '../hooks/useTableGrouping';
 import { hasPermission } from '../auth/permissionAccess';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 
 const API_URL = 'https://localhost:7027/api/asset-custodies';
 const ASSETS_URL = 'https://localhost:7027/api/fixedassets';
@@ -56,6 +58,7 @@ function AssetCustodiesPage() {
     const [draggedColumn, setDraggedColumn] = useState(null);
     const [assignOpen, setAssignOpen] = useState(false);
     const [returnOpen, setReturnOpen] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
     const [assignment, setAssignment] = useState({ assetId: '', recipientName: '', department: '', assignmentNote: '' });
     const [returnNote, setReturnNote] = useState('');
     const [saving, setSaving] = useState(false);
@@ -126,11 +129,36 @@ function AssetCustodiesPage() {
 
     const clearFilters = () => { setFilters(Object.fromEntries(KEYS.map((key) => [key, '']))); setStatusFilter('all'); setPage(1); };
 
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="Zimmet İşlemleri"
+                onApply={() => setIsFilterView(false)}
+                onClear={clearFilters}
+            >
+                <label className="hys-page-filter-field">
+                    Kayıt durumu
+                    <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}>
+                        <option value="all">Tümü</option>
+                        <option value="active">Zimmette</option>
+                        <option value="returned">İade edildi</option>
+                    </select>
+                </label>
+                {COLUMNS.map((column) => (
+                    <label className="hys-page-filter-field" key={column.key}>
+                        {column.label}
+                        <input value={filters[column.key]} placeholder="İçerir…" onChange={(event) => { setFilters((current) => ({ ...current, [column.key]: event.target.value })); setPage(1); }} />
+                    </label>
+                ))}
+            </PageFilterView>
+        );
+    }
+
     const submitAssignment = async (event) => {
         event.preventDefault(); setSaving(true); setError(''); setMessage('');
         try {
             const response = await apiFetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...assignment, assetId: Number(assignment.assetId) }) });
-            if (!response.ok) throw new Error(await response.text() || 'Zimmet kaydedilemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'Zimmet kaydedilemedi.'));
             setAssignOpen(false); setAssignment({ assetId: '', recipientName: '', department: '', assignmentNote: '' });
             setMessage('Zimmet kaydedildi.'); await fetchData();
         } catch (saveError) { setError(saveError.message); }
@@ -143,7 +171,7 @@ function AssetCustodiesPage() {
         setSaving(true); setError(''); setMessage('');
         try {
             const response = await apiFetch(`${API_URL}/${selectedRecord.id}/return`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnNote }) });
-            if (!response.ok) throw new Error(await response.text() || 'İade kaydedilemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'İade kaydedilemedi.'));
             setReturnOpen(false); setReturnNote(''); setMessage('Demirbaş iadesi kaydedildi.'); await fetchData();
         } catch (saveError) { setError(saveError.message); }
         finally { setSaving(false); }
@@ -206,22 +234,28 @@ function AssetCustodiesPage() {
                     <ExcelExportButton permissionModule="asset-custodies" rows={sortedRows} columnWidths={columnWidths} fileName="Zimmet_Listesi" sheetName="Zimmetler" columns={orderedColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))} />
                     <ColumnVisibilityMenu columns={COLUMNS} hiddenColumns={hiddenColumns} setHiddenColumns={setHiddenColumns} draggedColumn={draggedColumn} setDraggedColumn={setDraggedColumn} />
                 </h2>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#64748b' }}>
                     <span>Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{records.length}</strong></span>
-                    {hasActiveFilter && <button type="button" onClick={clearFilters} style={{ ...BUTTON_STYLE, padding: '4px 10px', fontSize: '12px' }}>Filtreleri Temizle</button>}
+                    {hasActiveFilter && <span>Filtre aktif</span>}
                 </div>
             </div>
 
             {error && <div role="alert" style={{ ...panelStyle, marginBottom: '12px', background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
             {message && <div role="status" style={{ ...panelStyle, marginBottom: '12px', background: '#dcfce7', color: '#166534' }}>{message}</div>}
+            <div className="hys-table-actions" role="toolbar" aria-label="Zimmet tablosu işlemleri">
+                <button type="button" data-new-record="true" onClick={() => { setError(''); setAssignment({ assetId: '', recipientName: '', department: '', assignmentNote: '' }); setAssignOpen(true); }} disabled={!hasPermission('asset-custodies.create') || availableAssets.length === 0} style={{ padding: '10px 20px', background: availableAssets.length ? '#2563eb' : '#cbd5e1', color: '#fff', border: 0, borderRadius: '6px', fontWeight: 600, cursor: availableAssets.length ? 'pointer' : 'not-allowed' }}>＋ Zimmet Ver</button>
+                <button type="button" onClick={() => { setError(''); setReturnOpen(true); }} disabled={!hasPermission('asset-custodies.update') || !selectedRecord || !!selectedRecord.returnedAt} style={{ padding: '10px 20px', background: selectedRecord && !selectedRecord.returnedAt ? '#0f766e' : '#cbd5e1', color: selectedRecord && !selectedRecord.returnedAt ? '#fff' : '#64748b', border: 0, borderRadius: '6px', fontWeight: 600, cursor: selectedRecord && !selectedRecord.returnedAt ? 'pointer' : 'not-allowed' }}>↩ İade Al</button>
+                <button type="button" onClick={() => printCustodyReceipt(selectedRecord)} disabled={!selectedRecord || !hasPermission('asset-custodies.export-pdf')} style={{ padding: '10px 20px', background: selectedRecord ? '#475569' : '#cbd5e1', color: '#fff', border: 0, borderRadius: '6px', fontWeight: 600, cursor: selectedRecord ? 'pointer' : 'not-allowed' }}>▤ Zimmet Tutanağı PDF</button>
+                <button type="button" onClick={() => printCustodyReceipt(selectedRecord)} disabled={!selectedRecord || !hasPermission('asset-custodies.print')} style={{ padding: '10px 20px', background: selectedRecord ? '#64748b' : '#cbd5e1', color: '#fff', border: 0, borderRadius: '6px', fontWeight: 600, cursor: selectedRecord ? 'pointer' : 'not-allowed' }}>🖨 Yazdır</button>
+                <span className="hys-table-actions__hint">Demirbaş aynı anda yalnızca bir kişiye zimmetlenebilir.</span>
+            </div>
             <ColumnGroupingBar columns={COLUMNS} groupKeys={groupKeys} setGroupKeys={setGroupKeys} permissionModule="asset-custodies" />
             <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
                 {loading ? <div style={{ padding: '24px' }}>Zimmet kayıtları yükleniyor…</div> : <table style={{ width: `${orderedColumns.reduce((total, column) => total + (columnWidths[column.key] ?? WIDTHS[column.key]), 0)}px`, minWidth: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
                     <colgroup>{orderedColumns.map((column) => <col key={column.key} style={{ width: `${columnWidths[column.key] ?? WIDTHS[column.key]}px` }} />)}</colgroup>
                     <thead>
                         <tr style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>{orderedColumns.map((column) => <SortableTh key={column.key} label={column.label} sortKey={column.key} sortConfig={sortConfig} onSort={(key, event) => { setSortConfig((previous) => toggleSort(previous, key, event.shiftKey)); setPage(1); }} onResizeStart={(event) => resizeColumn(event, column.key)} onColumnDragStart={setDraggedColumn} onColumnDrop={moveColumn} style={{ width: `${columnWidths[column.key] ?? WIDTHS[column.key]}px` }} />)}</tr>
-                        <tr style={{ background: '#f8fafc', borderBottom: '2px solid #cbd5e1' }}>{orderedColumns.map((column) => <th key={column.key} style={{ padding: '5px' }}><input value={filters[column.key]} onChange={(event) => { setFilters((current) => ({ ...current, [column.key]: event.target.value })); setPage(1); }} placeholder="İçerir…" style={INPUT_STYLE} /></th>)}</tr>
-                        <tr><th colSpan={orderedColumns.length} style={{ padding: '6px', textAlign: 'left', fontWeight: 400 }}><label style={{ fontSize: '12px', color: '#475569' }}>Kayıt durumu: <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} style={{ ...INPUT_STYLE, width: 'auto', marginLeft: '6px' }}><option value="all">Tümü</option><option value="active">Zimmette</option><option value="returned">İade edildi</option></select></label></th></tr>
                     </thead>
                     <tbody>
                         {pagination.pagedRows.length === 0 ? <tr><td colSpan={Math.max(1, orderedColumns.length)} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>{records.length ? 'Filtreye uygun zimmet kaydı bulunamadı.' : 'Henüz zimmet işlemi yok.'}</td></tr> : <GroupedTableRows rows={pagination.pagedRows} groupKeys={groupKeys.filter((key) => !hiddenColumns.includes(key))} columns={COLUMNS} getGroupValue={(row, key) => { const column = COLUMNS.find((item) => item.key === key); return typeof column.value === 'function' ? column.value(row) : row[column.value]; }} colSpan={orderedColumns.length} renderRow={(record) => <tr key={record.id} onClick={() => setSelectedId(record.id)} style={{ borderBottom: '1px solid #e2e8f0', background: selectedId === record.id ? '#dbeafe' : '#fff', cursor: 'pointer' }}>{orderedColumns.map((column) => <td key={column.key} style={{ padding: '9px 10px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{typeof column.value === 'function' ? column.value(record) : record[column.value] ?? '-'}</td>)}</tr>} />}
@@ -229,15 +263,8 @@ function AssetCustodiesPage() {
                 </table>}
             </div>
             <div style={{ marginTop: '10px' }}><PaginationBar page={pagination.safePage} totalPages={pagination.totalPages} totalCount={pagination.totalCount} pageSize={pagination.safeSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} /></div>
-            <div style={{ display: 'flex', gap: '10px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-                <button type="button" onClick={() => { setError(''); setAssignment({ assetId: '', recipientName: '', department: '', assignmentNote: '' }); setAssignOpen(true); }} disabled={!hasPermission('asset-custodies.create') || availableAssets.length === 0} style={{ padding: '10px 20px', background: availableAssets.length ? '#2563eb' : '#cbd5e1', color: '#fff', border: 0, borderRadius: '6px', fontWeight: 600, cursor: availableAssets.length ? 'pointer' : 'not-allowed' }}>＋ Zimmet Ver</button>
-                <button type="button" onClick={() => { setError(''); setReturnOpen(true); }} disabled={!hasPermission('asset-custodies.update') || !selectedRecord || !!selectedRecord.returnedAt} style={{ padding: '10px 20px', background: selectedRecord && !selectedRecord.returnedAt ? '#0f766e' : '#cbd5e1', color: selectedRecord && !selectedRecord.returnedAt ? '#fff' : '#64748b', border: 0, borderRadius: '6px', fontWeight: 600, cursor: selectedRecord && !selectedRecord.returnedAt ? 'pointer' : 'not-allowed' }}>↩ İade Al</button>
-                <button type="button" onClick={() => printCustodyReceipt(selectedRecord)} disabled={!selectedRecord || !hasPermission('asset-custodies.export-pdf')} style={{ padding: '10px 20px', background: selectedRecord ? '#475569' : '#cbd5e1', color: '#fff', border: 0, borderRadius: '6px', fontWeight: 600, cursor: selectedRecord ? 'pointer' : 'not-allowed' }}>▤ Zimmet Tutanağı PDF</button>
-                <button type="button" onClick={() => printCustodyReceipt(selectedRecord)} disabled={!selectedRecord || !hasPermission('asset-custodies.print')} style={{ padding: '10px 20px', background: selectedRecord ? '#64748b' : '#cbd5e1', color: '#fff', border: 0, borderRadius: '6px', fontWeight: 600, cursor: selectedRecord ? 'pointer' : 'not-allowed' }}>🖨 Yazdır</button>
-                <span style={{ marginLeft: 'auto', fontSize: '12px', color: '#64748b' }}>Demirbaş aynı anda yalnızca bir kişiye zimmetlenebilir.</span>
-            </div>
 
-            {assignOpen && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAssignOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'grid', placeItems: 'center', padding: '18px', background: '#0f172a80' }}>
+            {assignOpen && <div className="hys-full-page-editor" role="presentation">
                 <form onSubmit={submitAssignment} style={{ width: 'min(560px, 96vw)', padding: '22px', borderRadius: '10px', background: '#fff', boxShadow: '0 12px 40px #0003' }}>
                     <h2 style={{ margin: '0 0 16px', fontSize: '19px' }}>Demirbaş Zimmetle</h2>
                     <label style={{ display: 'block', marginBottom: '12px', fontSize: '13px', fontWeight: 600 }}>Demirbaş<select required value={assignment.assetId} onChange={(event) => setAssignment((current) => ({ ...current, assetId: event.target.value }))} style={{ ...INPUT_STYLE, marginTop: '5px' }}><option value="">Demirbaş seçin</option>{availableAssets.map((asset) => <option key={asset.id} value={asset.id}>{asset.code} · {asset.name}</option>)}</select></label>
@@ -249,7 +276,7 @@ function AssetCustodiesPage() {
                 </form>
             </div>}
 
-            {returnOpen && selectedRecord && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setReturnOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'grid', placeItems: 'center', padding: '18px', background: '#0f172a80' }}>
+            {returnOpen && selectedRecord && <div className="hys-full-page-editor" role="presentation">
                 <form onSubmit={submitReturn} style={{ width: 'min(500px, 96vw)', padding: '22px', borderRadius: '10px', background: '#fff', boxShadow: '0 12px 40px #0003' }}>
                     <h2 style={{ margin: '0 0 10px', fontSize: '19px' }}>Demirbaş İadesi</h2>
                     <p style={{ color: '#475569', fontSize: '13px' }}>{selectedRecord.assetCode} · {selectedRecord.assetName} / {selectedRecord.recipientName}</p>

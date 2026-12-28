@@ -1,4 +1,4 @@
-import { apiFetch } from '../apiClient';
+import { apiFetch, readApiError } from '../apiClient';
 import { useCallback, useEffect, useState } from 'react';
 import ActionButton from '../components/ActionButton';
 
@@ -58,9 +58,7 @@ function FavoritesPage({
             });
 
             if (!response.ok) {
-                throw new Error(
-                    (await response.text()) || 'Kısayol güncellenemedi.'
-                );
+                throw new Error(await readApiError(response, 'Kısayol güncellenemedi.'));
             }
 
             const updated = await response.json();
@@ -128,7 +126,7 @@ function FavoritesPage({
             });
 
             if (!response.ok) {
-                throw new Error((await response.text()) || 'Eklenemedi.');
+                throw new Error(await readApiError(response, 'Eklenemedi.'));
             }
 
             const created = await response.json();

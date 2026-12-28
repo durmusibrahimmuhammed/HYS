@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '../apiClient';
+import { apiFetch, localizeApiMessage } from '../apiClient';
+import ColumnGroupingBar from '../components/ColumnGroupingBar';
+import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
 import ExcelExportButton from '../components/ExcelExportButton';
+import GroupedTableRows from '../components/GroupedTableRows';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { hasPermission } from '../auth/permissionAccess';
+import useColumnLayout from '../hooks/useColumnLayout';
+import useTableGrouping from '../hooks/useTableGrouping';
+import useTablePreferences from '../hooks/useTablePreferences';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 
 const API_URL = 'https://localhost:7027/api/currents';
 const DEFINITIONS_URL = 'https://localhost:7027/api/current-definitions';
@@ -19,6 +27,11 @@ const fields = [
     { key: 'section', label: 'Kısım', value: (row) => row.section || '-' },
     { key: 'isActive', label: 'Durum', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
 ];
+const FIELD_KEYS = fields.map((field) => field.key);
+const DEFAULT_WIDTHS = {
+    code: 130, name: 200, typeName: 150, categoryName: 150, phone1: 140,
+    email: 200, responsibleName: 150, section: 110, isActive: 100,
+};
 const emptyForm = {
     code: '', name: '', typeId: '', categoryId: '', paymentMethodId: '', paymentTermId: '',
     taxNumber: '', taxOffice: '', phone1: '', phone2: '', faxNumber: '', email: '',
@@ -34,13 +47,14 @@ async function errorMessage(response, fallback) {
     if (!body) return fallback;
     try {
         const parsed = JSON.parse(body);
-        return typeof parsed === 'string' ? parsed : parsed.message || body;
+        const raw = typeof parsed === 'string' ? parsed : parsed.message || parsed.detail || parsed.title || body;
+        return localizeApiMessage(raw, fallback);
     } catch {
-        return body;
+        return localizeApiMessage(body, fallback);
     }
 }
 
-function CurrentsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'Ctrl+D' } }) {
+function CurrentsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+N', EDIT_RECORD: 'Ctrl+D' } }) {
     const [currents, setCurrents] = useState([]);
     const [definitions, setDefinitions] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -50,9 +64,13 @@ function CurrentsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'Ctrl
     const [editingId, setEditingId] = useState(null);
     const [form, setForm] = useState(emptyForm);
     const [modalOpen, setModalOpen] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [sortConfig, setSortConfig] = useState({ key: 'code', direction: 'asc' });
+    const [columnWidths, setColumnWidths] = useTablePreferences('currents', DEFAULT_WIDTHS);
+    const columnLayout = useColumnLayout('currents', FIELD_KEYS);
+    const grouping = useTableGrouping('currents', FIELD_KEYS);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -92,6 +110,29 @@ function CurrentsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'Ctrl
     }), [filteredRows, sortConfig]);
     const pagination = paginateRows(sortedRows, page, pageSize);
     const selected = currents.find((current) => current.id === selectedId);
+    const orderedFields = columnLayout.columnOrder
+        .map((key) => fields.find((field) => field.key === key))
+        .filter(Boolean);
+    const visibleFields = orderedFields.filter((field) => !columnLayout.hiddenColumns.includes(field.key));
+    const totalColumnWidth = visibleFields.reduce((total, field) => total + (columnWidths[field.key] ?? 120), 0);
+    const grouped = hasPermission('currents.report') && grouping.groupKeys.length > 0;
+    const tableRows = grouped ? sortedRows : pagination.pagedRows;
+
+    const resizeColumn = (event, key) => {
+        event.preventDefault();
+        const startX = event.clientX;
+        const startWidth = columnWidths[key] ?? 120;
+        const handleMove = (moveEvent) => setColumnWidths((current) => ({
+            ...current,
+            [key]: Math.max(70, startWidth + moveEvent.clientX - startX),
+        }));
+        const handleUp = () => {
+            window.removeEventListener('mousemove', handleMove);
+            window.removeEventListener('mouseup', handleUp);
+        };
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleUp);
+    };
 
     const openNew = () => {
         if (!hasPermission('currents.create')) return;
@@ -142,6 +183,7 @@ function CurrentsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'Ctrl
                 ? items.map((item) => item.id === saved.id ? saved : item)
                 : [...items, saved]);
             setSelectedId(saved.id);
+            if (!editingId) await load();
             setModalOpen(false);
         } catch (saveError) {
             setError(saveError.message || 'Cari kaydedilemedi.');
@@ -166,51 +208,82 @@ function CurrentsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'Ctrl
         </label>
     );
 
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="Cari Kartları"
+                onApply={() => setIsFilterView(false)}
+                onClear={() => { setFilter(''); setPage(1); }}
+            >
+                <label className="hys-page-filter-field">
+                    Cari kodu, adı, tipi, kategori, telefon, e-posta, sorumlu veya kısım
+                    <input type="search" value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }} />
+                </label>
+            </PageFilterView>
+        );
+    }
+
     return (
         <div style={{ padding: '24px 32px', minHeight: 'calc(100vh - 58px)', background: '#fff', color: '#1e293b', textAlign: 'left' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
                 <h2 style={{ margin: 0, fontSize: '20px' }}>Cari Kartları</h2>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
                 <ExcelExportButton
                     permissionModule="currents"
                     rows={sortedRows}
                     fileName="Cari_Listesi"
                     sheetName="Cari Kartları"
-                    columns={fields.map((field) => ({ key: field.key, header: field.label, value: field.value }))}
+                    columns={visibleFields.map((field) => ({ key: field.key, header: field.label, value: field.value }))}
+                />
+                <ColumnVisibilityMenu
+                    columns={fields}
+                    hiddenColumns={columnLayout.hiddenColumns}
+                    setHiddenColumns={columnLayout.setHiddenColumns}
+                    draggedColumn={columnLayout.draggedColumn}
+                    setDraggedColumn={columnLayout.setDraggedColumn}
                 />
             </div>
             {error && <div role="alert" style={{ padding: '12px', marginBottom: '12px', background: '#fee2e2', color: '#991b1b', borderRadius: '6px' }}>{error}</div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                <input type="search" aria-label="Cari ara" placeholder="Kod, ad, cari tipi, telefon veya e-posta ara..." value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }} style={{ width: 'min(460px, 100%)', padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: '6px' }} />
                 <span style={{ fontSize: '13px', color: '#64748b' }}>Filtrelenen: <strong>{pagination.totalCount}</strong> / Toplam: <strong>{currents.length}</strong></span>
             </div>
-            <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
-                <table style={{ width: '100%', minWidth: '850px', borderCollapse: 'collapse', fontSize: '14px' }}>
-                    <thead>
-                        <tr style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
-                            {fields.map((field) => <SortableTh key={field.key} label={field.label} sortKey={field.key} sortConfig={sortConfig} onSort={(key, event) => setSortConfig((current) => toggleSort(current, key, event.shiftKey))} />)}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {loading ? <tr><td colSpan={fields.length} style={{ padding: '24px', color: '#64748b' }}>Cari kayıtları yükleniyor...</td></tr>
-                            : pagination.pagedRows.length === 0 ? <tr><td colSpan={fields.length} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>{currents.length ? 'Arama kriterine uygun cari bulunamadı.' : 'Henüz cari kaydı yok.'}</td></tr>
-                                : pagination.pagedRows.map((current) => (
-                                    <tr key={current.id} onClick={() => setSelectedId(current.id)} onDoubleClick={() => openEdit(current)} style={{ borderBottom: '1px solid #e2e8f0', background: selectedId === current.id ? '#dbeafe' : '#fff', cursor: 'pointer' }}>
-                                        {fields.map((field) => <td key={field.key} style={{ padding: '10px' }}>{field.key === 'isActive'
-                                            ? <span style={{ padding: '2px 8px', borderRadius: '999px', background: current.isActive ? '#dcfce7' : '#fee2e2', color: current.isActive ? '#166534' : '#991b1b', fontSize: '12px' }}>{field.value(current)}</span>
-                                            : field.value(current)}</td>)}
-                                    </tr>
-                                ))}
-                    </tbody>
-                </table>
-            </div>
-            <PaginationBar page={pagination.safePage} totalPages={pagination.totalPages} totalCount={pagination.totalCount} pageSize={pagination.safeSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
-            <div style={{ display: 'flex', gap: '10px', marginTop: '16px', flexWrap: 'wrap' }}>
+            <div className="hys-table-actions" role="toolbar" aria-label="Cari tablosu işlemleri">
                 <ActionButton action="add" onClick={openNew} disabled={!hasPermission('currents.create')}>Yeni Cari ({shortcutMap.NEW_RECORD})</ActionButton>
                 <ActionButton action="edit" variant="edit" onClick={() => openEdit(selected)} disabled={!selected || !hasPermission('currents.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
             </div>
+            <ColumnGroupingBar columns={fields} groupKeys={grouping.groupKeys} setGroupKeys={grouping.setGroupKeys} permissionModule="currents" />
+            <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
+                <table style={{ width: `${totalColumnWidth}px`, minWidth: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: '14px' }}>
+                    <colgroup>{visibleFields.map((field) => <col key={field.key} style={{ width: `${columnWidths[field.key] ?? 120}px` }} />)}</colgroup>
+                    <thead>
+                        <tr style={{ background: '#f1f5f9', borderBottom: '1px solid #cbd5e1' }}>
+                            {visibleFields.map((field) => <SortableTh key={field.key} label={field.label} sortKey={field.key} sortConfig={sortConfig} onSort={(key, event) => setSortConfig((current) => toggleSort(current, key, event.shiftKey))} onResizeStart={(event) => resizeColumn(event, field.key)} onColumnDragStart={columnLayout.setDraggedColumn} onColumnDrop={columnLayout.moveColumn} style={{ width: `${columnWidths[field.key] ?? 120}px` }} />)}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {loading ? <tr><td colSpan={visibleFields.length} style={{ padding: '24px', color: '#64748b' }}>Cari kayıtları yükleniyor...</td></tr>
+                            : tableRows.length === 0 ? <tr><td colSpan={visibleFields.length} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>{currents.length ? 'Arama kriterine uygun cari bulunamadı.' : 'Henüz cari kaydı yok.'}</td></tr>
+                                : <GroupedTableRows
+                                    rows={tableRows}
+                                    groupKeys={grouped ? grouping.groupKeys : []}
+                                    columns={fields}
+                                    getGroupValue={(row, key) => fields.find((field) => field.key === key)?.value(row)}
+                                    colSpan={visibleFields.length}
+                                    renderRow={(current) => (
+                                        <tr key={current.id} onClick={() => setSelectedId(current.id)} onDoubleClick={() => openEdit(current)} style={{ borderBottom: '1px solid #e2e8f0', background: selectedId === current.id ? '#dbeafe' : '#fff', cursor: 'pointer' }}>
+                                            {visibleFields.map((field) => <td key={field.key} style={{ padding: '10px' }}>{field.key === 'isActive'
+                                                ? <span style={{ padding: '2px 8px', borderRadius: '999px', background: current.isActive ? '#dcfce7' : '#fee2e2', color: current.isActive ? '#166534' : '#991b1b', fontSize: '12px' }}>{field.value(current)}</span>
+                                                : field.value(current)}</td>)}
+                                        </tr>
+                                    )}
+                                />}
+                    </tbody>
+                </table>
+            </div>
+            {!grouped && <PaginationBar page={pagination.safePage} totalPages={pagination.totalPages} totalCount={pagination.totalCount} pageSize={pagination.safeSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />}
 
             {modalOpen && (
-                <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'grid', placeItems: 'center', padding: '16px', background: '#0f172a80' }}>
+                <div className="hys-full-page-editor" role="presentation">
                     <form onSubmit={save} style={{ width: 'min(900px, 96vw)', maxHeight: '94vh', overflowY: 'auto', padding: '22px', borderRadius: '10px', background: '#fff', boxShadow: '0 12px 40px #0003' }}>
                         <h2 style={{ margin: '0 0 16px', fontSize: '19px' }}>{editingId ? 'Cari Kartını Düzenle' : 'Yeni Cari Kartı'}</h2>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>

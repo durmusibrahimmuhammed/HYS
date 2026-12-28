@@ -23,7 +23,7 @@ import AuditLogsPage from './pages/AuditLogsPage';
 import WorkOrderDefinitionsPage from './pages/WorkOrderDefinitionsPage';
 import WorkOrdersPage from './pages/WorkOrdersPage';
 import FinanceMovementsPage from './pages/FinanceMovementsPage';
-import { apiFetch, clearAccessToken, getAccessToken } from './apiClient';
+import { apiFetch, clearAccessToken, getAccessToken, readApiError } from './apiClient';
 import { setCurrentPermissions } from './auth/permissionAccess';
 import { getScreenById, MENU_TREE, READY_SCREENS, WORK_ORDER_DEFINITION_SCREENS, MATERIAL_DEFINITION_SCREENS, MATERIAL_REPORT_SCREENS, resolveMenuLayout } from './data/menuRegistry';
 import ActionButton from './components/ActionButton';
@@ -35,7 +35,7 @@ const APPEARANCE_URL = 'https://localhost:7027/api/userpreferences/appearance';
 const DEFAULT_APPEARANCE = { colorScheme: 'blue', theme: 'light', accentColor: '#2563EB', density: 'comfortable', menuLayout: 'top' };
 
 const DEFAULT_SHORTCUT_MAP = {
-    NEW_RECORD: 'Ctrl+A',
+    NEW_RECORD: 'Ctrl+N',
     EDIT_RECORD: 'Ctrl+D',
     SAVE_RECORD: 'Ctrl+S',
     CLOSE_MODAL: 'Escape',
@@ -85,6 +85,9 @@ function App() {
     const [draftStartupPage, setDraftStartupPage] = useState('');
 
     const [favorites, setFavorites] = useState([]);
+    const [favoritesMenuOpen, setFavoritesMenuOpen] = useState(false);
+    const [favoritesMenuMessage, setFavoritesMenuMessage] = useState('');
+    const favoritesMenuRef = useRef(null);
     const [isCapturingFavoriteKey, setIsCapturingFavoriteKey] = useState(false);
     const [pendingEditTarget, setPendingEditTarget] = useState(null);
 
@@ -235,29 +238,125 @@ function App() {
                     return;
                 }
 
-                if (e.key === 'Escape') setIsShortcutModalOpen(false);
+                if (e.key === 'Escape') {
+                    setIsShortcutModalOpen(false);
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                }
                 return;
             }
 
             if (isStartupModalOpen) {
-                if (e.key === 'Escape') setIsStartupModalOpen(false);
+                if (e.key === 'Escape') {
+                    setIsStartupModalOpen(false);
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                }
+                return;
+            }
+
+            if (favoritesMenuOpen && e.key === 'Escape') {
+                setFavoritesMenuOpen(false);
+                e.preventDefault();
+                e.stopImmediatePropagation();
                 return;
             }
 
             if (isMenuOpen && e.key === 'Escape') {
                 setIsMenuOpen(false);
+                e.preventDefault();
+                e.stopImmediatePropagation();
                 return;
             }
 
             if (topMaterialMenuOpen && e.key === 'Escape') {
                 setTopMaterialMenuOpen(false);
                 setTopMaterialFlyout(null);
+                e.preventDefault();
+                e.stopImmediatePropagation();
                 return;
             }
 
             if (topModuleMenuOpen && e.key === 'Escape') {
                 setTopModuleMenuOpen(null);
                 setTopModuleSubOpen(null);
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return;
+            }
+
+            if (e.key === 'Escape') {
+                const main = document.querySelector('main');
+                const isVisible = (element) => element.getClientRects().length > 0;
+                const dialog = Array.from(main?.querySelectorAll('[role="dialog"]') || [])
+                    .filter(isVisible)
+                    .pop();
+                if (dialog) {
+                    const closeButton = Array.from(dialog.querySelectorAll('button'))
+                        .find((button) => button.dataset.popupClose === 'true'
+                            || /^(iptal|vazgeç|kapat|×|✕)/i.test(button.textContent.trim())
+                            || button.getAttribute('aria-label')?.toLocaleLowerCase('tr-TR').includes('kapat'));
+                    if (closeButton) {
+                        closeButton.click();
+                        e.preventDefault();
+                        e.stopImmediatePropagation();
+                        return;
+                    }
+                }
+
+                const closeButtons = Array.from(main?.querySelectorAll('[data-popup-close="true"]') || [])
+                    .filter(isVisible);
+                if (closeButtons.length > 0) {
+                    closeButtons[closeButtons.length - 1].click();
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    return;
+                }
+
+                const backdrops = Array.from(main?.querySelectorAll('[role="presentation"]') || [])
+                    .filter(isVisible);
+                if (backdrops.length > 0) {
+                    backdrops[backdrops.length - 1].dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    return;
+                }
+
+                const openDetails = Array.from(main?.querySelectorAll('details[open]') || []).pop();
+                if (openDetails) {
+                    openDetails.open = false;
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    return;
+                }
+
+                if (isAiPanelOpen) {
+                    setIsAiPanelOpen(false);
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    return;
+                }
+            }
+
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+                if (authStatus.state !== 'authenticated') return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+
+                const target = e.target;
+                const tag = target?.tagName?.toUpperCase();
+                const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable;
+                if (!isTyping && !isMenuOpen && !topMaterialMenuOpen && !topModuleMenuOpen) {
+                    const main = document.querySelector('main');
+                    const isPopupOpen = main?.querySelector('[role="dialog"], [data-popup-close="true"], [role="presentation"]');
+                    if (!isPopupOpen) {
+                        const addButton = Array.from(main?.querySelectorAll('[data-new-record="true"]:not(:disabled)') || [])
+                            .find((button) => button.getClientRects().length > 0);
+                        if (addButton) {
+                            addButton.click();
+                        }
+                    }
+                }
                 return;
             }
 
@@ -281,9 +380,9 @@ function App() {
             }
         };
 
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isShortcutModalOpen, capturingKey, isStartupModalOpen, isMenuOpen, topMaterialMenuOpen, topModuleMenuOpen, isCapturingFavoriteKey, favorites]);
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => window.removeEventListener('keydown', handleKeyDown, true);
+    }, [authStatus.state, isShortcutModalOpen, capturingKey, isStartupModalOpen, isMenuOpen, favoritesMenuOpen, topMaterialMenuOpen, topModuleMenuOpen, isCapturingFavoriteKey, favorites, isAiPanelOpen]);
 
     const openShortcutModal = () => {
         setShortcutError('');
@@ -305,7 +404,7 @@ function App() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(draftShortcuts),
             });
-            if (!response.ok) throw new Error((await response.text()) || 'Kısayollar kaydedilemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'Kısayollar kaydedilemedi.'));
             setShortcuts(await response.json());
             setIsShortcutModalOpen(false);
         } catch (err) {
@@ -339,37 +438,12 @@ function App() {
         }
     };
 
-    // Açık olan ekranı tek tıkla otomatik Sık Kullanılanlara ekle
-    const currentReadyScreen = READY_SCREENS.find((s) => s.id === activePage);
-    const isCurrentFavorite = favorites.some((f) => f.screenId === activePage);
-
-    const handleQuickAddCurrentToFavorites = async () => {
-        if (!currentReadyScreen || isCurrentFavorite || !hasPermission('settings.update')) return;
-
-        try {
-            const response = await apiFetch(FAVORITES_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    screenId: currentReadyScreen.id,
-                    screenTitle: currentReadyScreen.label,
-                    shortcutKey: null,
-                }),
-            });
-            if (response.ok) {
-                const created = await response.json();
-                setFavorites((prev) => [...prev, created]);
-            }
-        } catch {
-            // Bağlantı hatası olursa sessiz kal
-        }
-    };
-
     const toggleGroup = (key) => setExpandedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
     const toggleSubGroup = (key) => setExpandedSubGroups((prev) => ({ ...prev, [key]: !prev[key] }));
 
     const handleScreenClick = (screen) => {
         setIsMenuOpen(false);
+        setFavoritesMenuOpen(false);
         setTopMaterialMenuOpen(false);
         setTopMaterialFlyout(null);
         if (!canOpenScreen(screen.id)) return;
@@ -387,6 +461,41 @@ function App() {
         }
         setActivePage(screen.id);
     };
+
+    const handleQuickAddCurrentToFavorites = async () => {
+        const screen = getScreenById(activePage);
+        if (!screen || !canOpenScreen(screen.id)) {
+            setFavoritesMenuMessage('Bu ekran sık kullanılanlara eklenemiyor.');
+            return;
+        }
+        if (favorites.some((favorite) => favorite.screenId === screen.id)) {
+            setFavoritesMenuMessage('Bu ekran zaten sık kullanılanlarda.');
+            return;
+        }
+
+        try {
+            const response = await apiFetch(FAVORITES_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ screenId: screen.id, screenTitle: screen.label, shortcutKey: null }),
+            });
+            if (!response.ok) throw new Error(await readApiError(response, 'Sık kullanılanlara eklenemedi.'));
+            const created = await response.json();
+            setFavorites((current) => [...current, created]);
+            setFavoritesMenuMessage(`“${screen.label}” sık kullanılanlara eklendi.`);
+        } catch (favoriteError) {
+            setFavoritesMenuMessage(favoriteError.message);
+        }
+    };
+
+    useEffect(() => {
+        if (!favoritesMenuOpen) return undefined;
+        const closeOnOutsideClick = (event) => {
+            if (!favoritesMenuRef.current?.contains(event.target)) setFavoritesMenuOpen(false);
+        };
+        document.addEventListener('mousedown', closeOnOutsideClick);
+        return () => document.removeEventListener('mousedown', closeOnOutsideClick);
+    }, [favoritesMenuOpen]);
 
     const handleGuideNavigate = (screenId) => {
         setIsMenuOpen(false);
@@ -565,48 +674,6 @@ function App() {
                         })}
                     </nav>}
 
-                    <button
-                        type="button"
-                        className="hys-favorites-button"
-                        onClick={() => { setIsMenuOpen(false); setActivePage('favorites'); }}
-                        style={{
-                            padding: '7px 12px',
-                            borderRadius: '6px',
-                            border: '1px solid #334155',
-                            backgroundColor: activePage === 'favorites' ? '#2563eb' : '#1e293b',
-                            color: '#fde68a',
-                            fontSize: '13px',
-                            fontWeight: '600',
-                            cursor: 'pointer',
-                        }}
-                    >
-                        <span aria-hidden="true">⭐</span> <span className="hys-favorites-label">Sık Kullanılanlar</span>
-                    </button>
-
-                    {/* Herhangi bir çalışma ekranı açıkken tek tıkla otomatik Sık Kullanılanlara ekle */}
-                    {currentReadyScreen && hasPermission('settings.update') && (
-                        <button
-                            type="button"
-                            onClick={handleQuickAddCurrentToFavorites}
-                            disabled={isCurrentFavorite}
-                            title={isCurrentFavorite ? `${currentReadyScreen.label} zaten sık kullanılanlarda` : `${currentReadyScreen.label} ekranını sık kullanılanlara ekle`}
-                            aria-label={isCurrentFavorite ? `${currentReadyScreen.label} sık kullanılanlarda` : `${currentReadyScreen.label} ekranını sık kullanılanlara ekle`}
-                            style={{
-                                width: '36px',
-                                height: '36px',
-                                padding: 0,
-                                borderRadius: '6px',
-                                border: '1px solid #334155',
-                                backgroundColor: isCurrentFavorite ? '#064e3b' : '#2563eb',
-                                color: isCurrentFavorite ? '#a7f3d0' : '#ffffff',
-                                fontSize: '20px',
-                                fontWeight: '600',
-                                cursor: isCurrentFavorite ? 'default' : 'pointer',
-                            }}
-                        >
-                            {isCurrentFavorite ? '★' : '☆'}
-                        </button>
-                    )}
                 </div>
 
                 <div className="hys-header-right" style={{ display: 'flex', alignItems: 'center', gap: '12px', marginLeft: 'auto' }}>
@@ -624,6 +691,30 @@ function App() {
                     >
                         ❔
                     </button>
+                    <div ref={favoritesMenuRef} style={{ position: 'relative' }}>
+                        <button
+                            type="button"
+                            className="hys-favorites-button"
+                            onClick={() => { setFavoritesMenuMessage(''); setFavoritesMenuOpen((open) => !open); }}
+                            title="Sık Kullanılanlar"
+                            aria-label="Sık Kullanılanlar"
+                            aria-haspopup="menu"
+                            aria-expanded={favoritesMenuOpen}
+                        >
+                            ★
+                        </button>
+                        {favoritesMenuOpen && (
+                            <div className="hys-favorites-menu" role="menu" aria-label="Sık Kullanılanlar">
+                                <button type="button" role="menuitem" onClick={handleQuickAddCurrentToFavorites}>
+                                    Sık Kullanılanlara Ekle
+                                </button>
+                                <button type="button" role="menuitem" onClick={() => { setFavoritesMenuOpen(false); setActivePage('favorites'); }}>
+                                    Sık Kullanılanlar Listesi
+                                </button>
+                                {favoritesMenuMessage && <div role="status">{favoritesMenuMessage}</div>}
+                            </div>
+                        )}
+                    </div>
                     <button
                         type="button"
                         onClick={() => setIsAiPanelOpen((open) => !open)}
@@ -692,6 +783,7 @@ function App() {
                         ))}
                         {topMaterialFlyout && (
                             <div
+                                role="menu"
                                 style={{
                                     position: 'fixed',
                                     top: '56px',

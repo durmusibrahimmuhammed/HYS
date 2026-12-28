@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics;
 using HYS.Security;
 using System.Net;
 using System.Threading.RateLimiting;
@@ -80,6 +81,30 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 // Configure the HTTP request pipeline.
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+    var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("UnhandledException");
+    logger.LogError(
+        exception,
+        "Unhandled exception processing {Method} {Path}; trace {TraceIdentifier}",
+        context.Request.Method,
+        context.Request.Path,
+        context.TraceIdentifier);
+
+    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    context.Response.ContentType = "application/problem+json";
+    var detail = app.Environment.IsDevelopment() && exception is not null
+        ? $"{exception.GetType().Name}: {exception.GetBaseException().Message}"
+        : "İşlem sunucuda tamamlanamadı.";
+    await context.Response.WriteAsJsonAsync(new
+    {
+        title = "Internal Server Error",
+        detail,
+        traceId = context.TraceIdentifier,
+    });
+}));
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -97,4 +122,3 @@ app.UseMiddleware<PermissionMiddleware>();
 app.MapControllers();
 
 app.Run();
-

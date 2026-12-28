@@ -1,7 +1,9 @@
-import { apiFetch } from '../apiClient';
+import { apiFetch, readApiError } from '../apiClient';
 import { useEffect, useState } from 'react';
 import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 
 const API_URL = 'https://localhost:7027/api/externalconnections';
 
@@ -32,6 +34,8 @@ function ExternalConnectionsPage() {
     const [apiPath, setApiPath] = useState('');
     const [sourcePreview, setSourcePreview] = useState(null);
     const [inspecting, setInspecting] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
+    const [filters, setFilters] = useState({ name: '', type: '', status: '' });
 
     const fetchProfiles = async () => {
         try {
@@ -98,7 +102,7 @@ function ExternalConnectionsPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(requestBody),
             });
-            if (!response.ok) throw new Error((await response.text()) || 'Bağlantı kaydedilemedi.');
+            if (!response.ok) throw new Error(await readApiError(response, 'Bağlantı kaydedilemedi.'));
             setIsEditorOpen(false);
             setMessage('Bağlantı tanımı kaydedildi.');
             await fetchProfiles();
@@ -187,6 +191,25 @@ function ExternalConnectionsPage() {
     const fieldStyle = { marginBottom: '13px' };
     const primaryButtonStyle = { padding: '9px 14px', border: 0, borderRadius: '6px', background: '#2563eb', color: '#fff', fontWeight: 600, cursor: 'pointer' };
     const secondaryButtonStyle = { padding: '8px 11px', border: '1px solid #cbd5e1', borderRadius: '6px', background: '#fff', color: '#334155', fontWeight: 600, cursor: 'pointer' };
+    const filteredProfiles = profiles.filter((profile) =>
+        profile.name.toLocaleLowerCase('tr-TR').includes(filters.name.trim().toLocaleLowerCase('tr-TR'))
+        && (!filters.type || profile.type === filters.type)
+        && (!filters.status || (filters.status === 'active' ? profile.isActive : !profile.isActive))
+    );
+
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="ERP / API Bağlantı Tanımları"
+                onApply={() => setIsFilterView(false)}
+                onClear={() => setFilters({ name: '', type: '', status: '' })}
+            >
+                <label className="hys-page-filter-field">Bağlantı adı<input value={filters.name} onChange={(event) => setFilters((current) => ({ ...current, name: event.target.value }))} /></label>
+                <label className="hys-page-filter-field">Bağlantı türü<select value={filters.type} onChange={(event) => setFilters((current) => ({ ...current, type: event.target.value }))}><option value="">Tümü</option><option value="SqlServer">SQL Server</option><option value="RestApi">REST API</option></select></label>
+                <label className="hys-page-filter-field">Durum<select value={filters.status} onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}><option value="">Tümü</option><option value="active">Aktif</option><option value="inactive">Pasif</option></select></label>
+            </PageFilterView>
+        );
+    }
 
     return (
         <div style={{ minHeight: 'calc(100vh - 56px)', padding: '28px min(4vw, 40px)', background: '#f8fafc', color: '#1e293b' }}>
@@ -196,7 +219,10 @@ function ExternalConnectionsPage() {
                         <h1 style={{ margin: 0, fontSize: '23px', color: '#0f172a' }}>ERP / API Bağlantı Tanımları</h1>
                         <p style={{ margin: '6px 0 0', color: '#64748b', fontSize: '13px' }}>Kaynak bağlantıyı tanımlayın, erişimi deneyin; parolalar API yanıtlarında gösterilmez.</p>
                     </div>
-                    <ActionButton action="add" onClick={openNew} disabled={!hasPermission('integrations.create')}>Yeni Bağlantı</ActionButton>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
+                        <ActionButton action="add" onClick={openNew} disabled={!hasPermission('integrations.create')}>Yeni Bağlantı</ActionButton>
+                    </div>
                 </div>
 
                 {error && <div role="alert" style={{ padding: '11px 13px', marginBottom: '12px', borderRadius: '7px', background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
@@ -206,13 +232,13 @@ function ExternalConnectionsPage() {
                     SQL Server kaynak tablolarını listeleyip 50 satıra kadar önizleyebilir, REST API yanıtını inceleyebilirsin. HYS alanlarına eşleştirerek içeri aktarma sonraki adımda eklenecek.
                 </div>
 
-                {loading ? <div style={cardStyle}>Bağlantı tanımları yükleniyor...</div> : profiles.length === 0 ? (
+                {loading ? <div style={cardStyle}>Bağlantı tanımları yükleniyor...</div> : filteredProfiles.length === 0 ? (
                     <div style={{ ...cardStyle, padding: '38px 20px', textAlign: 'center', color: '#64748b' }}>
-                        Henüz bağlantı tanımı yok. Başlamak için “Yeni Bağlantı” düğmesine tıklayın.
+                        {profiles.length === 0 ? 'Henüz bağlantı tanımı yok. Başlamak için “Yeni Bağlantı” düğmesine tıklayın.' : 'Filtreye uygun bağlantı tanımı bulunamadı.'}
                     </div>
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        {profiles.map((profile) => (
+                        {filteredProfiles.map((profile) => (
                             <article key={profile.id} style={{ ...cardStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
                                 <div style={{ minWidth: '220px', flex: 1 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -270,7 +296,7 @@ function ExternalConnectionsPage() {
             </div>
 
             {isEditorOpen && (
-                <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsEditorOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'grid', placeItems: 'center', padding: '18px', background: '#0f172a80' }}>
+                <div className="hys-full-page-editor" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsEditorOpen(false); }}>
                     <form onSubmit={handleSave} style={{ width: 'min(620px, 96vw)', maxHeight: '92vh', overflowY: 'auto', padding: '22px', borderRadius: '10px', background: '#fff', boxShadow: '0 12px 40px #0003' }}>
                         <h2 style={{ margin: '0 0 16px', fontSize: '19px' }}>{form.id ? 'Bağlantıyı Düzenle' : 'Yeni Bağlantı'}</h2>
                         <div style={fieldStyle}>

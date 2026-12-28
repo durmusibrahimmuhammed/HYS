@@ -1,4 +1,4 @@
-import { apiFetch } from '../apiClient';
+import { apiFetch, readApiError } from '../apiClient';
 import { useState } from 'react';
 
 const BASE_URL = 'https://localhost:7027/api/dataimport';
@@ -83,7 +83,7 @@ function DataImportPage() {
         try {
             setLoading(true);
             const res = await apiFetch(`${BASE_URL}/preview`, { method: 'POST', body: formData });
-            if (!res.ok) throw new Error((await res.text()) || 'Dosya önizlenemedi.');
+            if (!res.ok) throw new Error(await readApiError(res, 'Dosya önizlenemedi.'));
             const data = await res.json();
             setPreview(data);
             setMapping(autoMapColumns(targetType, data.headers));
@@ -118,7 +118,7 @@ function DataImportPage() {
         try {
             setLoading(true);
             const res = await apiFetch(`${BASE_URL}/execute`, { method: 'POST', body: formData });
-            if (!res.ok) throw new Error((await res.text()) || 'Aktarım başarısız.');
+            if (!res.ok) throw new Error(await readApiError(res, 'Aktarım başarısız.'));
             setResult(await res.json());
         } catch (err) {
             setError(err.message);

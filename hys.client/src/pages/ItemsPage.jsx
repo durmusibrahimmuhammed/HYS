@@ -9,6 +9,8 @@ import useTablePreferences from '../hooks/useTablePreferences';
 import { hasPermission } from '../auth/permissionAccess';
 import useTableGrouping from '../hooks/useTableGrouping';
 import ActionButton from '../components/ActionButton';
+import PageFilterView from '../components/PageFilterView';
+import PageViewTabs from '../components/PageViewTabs';
 const API_URL = 'https://localhost:7027/api/items';
 const MOVEMENTS_BY_ITEM_URL = 'https://localhost:7027/api/itemmovements/by-item';
 
@@ -28,18 +30,6 @@ const inputStyle = {
     border: '1px solid #cbd5e1',
     backgroundColor: '#ffffff',
     color: '#1e293b',
-};
-
-const filterInputStyle = {
-    width: '100%',
-    padding: '5px 7px',
-    boxSizing: 'border-box',
-    borderRadius: '4px',
-    border: '1px solid #cbd5e1',
-    backgroundColor: '#ffffff',
-    color: '#1e293b',
-    fontSize: '12px',
-    fontWeight: 'normal',
 };
 
 const emptyForm = {
@@ -221,6 +211,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
     });
 
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isFilterView, setIsFilterView] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
     const [contextMenu, setContextMenu] = useState(null);
@@ -491,6 +482,34 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
         setPage(1);
     };
 
+    if (isFilterView) {
+        return (
+            <PageFilterView
+                title="Malzeme Listesi"
+                onApply={() => setIsFilterView(false)}
+                onClear={clearFilters}
+            >
+                {itemColumnKeys.map((key) => {
+                    const filterField = itemFilterFields[key];
+                    return (
+                        <label className="hys-page-filter-field" key={key}>
+                            {itemColumnLabels[key]}
+                            {key === 'isActive' ? (
+                                <select value={filters.status} onChange={(event) => handleFilterChange(filterField, event.target.value)}>
+                                    <option value="">Tümü</option>
+                                    <option value="Aktif">Aktif</option>
+                                    <option value="Pasif">Pasif</option>
+                                </select>
+                            ) : (
+                                <input value={filters[filterField]} placeholder={itemFilterPlaceholders[key]} onChange={(event) => handleFilterChange(filterField, event.target.value)} />
+                            )}
+                        </label>
+                    );
+                })}
+            </PageFilterView>
+        );
+    }
+
     const handleRowContextMenu = (e, item) => {
         e.preventDefault();
         setSelectedId(item.id);
@@ -699,16 +718,10 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                 </h2>
                 <div style={{ fontSize: '13px', color: '#64748b' }}>
                     Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{items.length}</strong>
-                    {hasActiveFilter && (
-                        <button
-                            onClick={clearFilters}
-                            style={{ marginLeft: '10px', padding: '4px 10px', fontSize: '12px', backgroundColor: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer' }}
-                        >
-                            Filtreleri Temizle
-                        </button>
-                    )}
+                        {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
                 </div>
             </div>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
 
             {error && (
                 <div style={{ padding: '12px', marginBottom: '16px', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '8px' }}>
@@ -720,6 +733,11 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                 <p style={{ color: '#475569' }}>Malzemeler yükleniyor...</p>
             ) : (
                 <>
+                    <div className="hys-table-actions" role="toolbar" aria-label="Malzeme tablosu işlemleri">
+                        <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('items.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
+                        <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedItem)} disabled={!selectedItem || !hasPermission('items.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                        <span className="hys-table-actions__hint">Satıra tek tıkla depo detayı ve hareketler açılır; çift tık düzenler.</span>
+                    </div>
                     <ColumnGroupingBar
                         permissionModule="items"
                         columns={itemColumnKeys.map((key) => ({ key, label: itemColumnLabels[key] }))}
@@ -765,31 +783,13 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                                             />
                                         ))}
                                     </tr>
-                                    <tr style={{ backgroundColor: '#f8fafc', borderBottom: '2px solid #cbd5e1' }}>
-                                        {visibleItemColumnKeys.map((key) => {
-                                            const filterField = itemFilterFields[key];
-
-                                            return (
-                                                <th key={key} style={{ padding: '5px' }}>
-                                                    <input
-                                                        style={filterInputStyle}
-                                                        placeholder={itemFilterPlaceholders[key]}
-                                                        value={filters[filterField]}
-                                                        onChange={(event) =>
-                                                            handleFilterChange(filterField, event.target.value)
-                                                        }
-                                                    />
-                                                </th>
-                                            );
-                                        })}
-                                    </tr>
                             </thead>
                             <tbody>
                                 {tableRows.length === 0 ? (
                                     <tr>
                                             <td colSpan={Math.max(1, visibleItemColumnKeys.length)} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
                                             {items.length === 0
-                                                ? `Henüz kayıtlı malzeme yok. Alttaki "Ekle" butonunu veya ${shortcutMap.NEW_RECORD} kısayolunu kullanabilirsin.`
+                                                ? `Henüz kayıtlı malzeme yok. Tablonun üzerindeki "Ekle" butonunu veya ${shortcutMap.NEW_RECORD} kısayolunu kullanabilirsin.`
                                                 : 'Arama kriterine uygun malzeme bulunamadı.'}
                                         </td>
                                     </tr>
@@ -1017,24 +1017,6 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                 </>
             )}
 
-            <div style={{ display: 'flex', gap: '10px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-                <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('items.create')}>
-                    Ekle ({shortcutMap.NEW_RECORD})
-                </ActionButton>
-                <ActionButton
-                    action="edit"
-                    variant="edit"
-                    onClick={() => openEditModal(selectedItem)}
-                    disabled={!selectedItem || !hasPermission('items.update')}
-                >
-                    Düzenle ({shortcutMap.EDIT_RECORD})
-                </ActionButton>
-
-                <span style={{ fontSize: '12px', color: '#64748b', marginLeft: 'auto' }}>
-                    İpucu: Satıra tek tıkla (Depo detayı ve hareketler açılır) • {shortcutMap.NEW_RECORD} (Yeni) • {shortcutMap.EDIT_RECORD} / Çift Tık (Düzenle)
-                </span>
-            </div>
-
             {contextMenu && (
                 <div style={{ position: 'fixed', top: contextMenu.y, left: contextMenu.x, backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 1000, minWidth: '190px', overflow: 'hidden', textAlign: 'left' }}>
                     <ActionButton action="edit" variant="secondary" disabled={!hasPermission('items.update')} onClick={() => openEditModal(contextMenu.item)} style={{ display: 'block', width: '100%', justifyContent: 'flex-start', borderRadius: 0 }}>Düzenle ({contextMenu.item.code}) - {shortcutMap.EDIT_RECORD}</ActionButton>
@@ -1043,7 +1025,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
             )}
 
             {isModalOpen && (
-                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000 }}>
+                <div className="hys-full-page-editor">
                     <div style={{ width: 'min(500px, 92vw)', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '24px', boxShadow: '0 12px 32px rgba(0,0,0,0.2)', textAlign: 'left', maxHeight: '92vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0, marginBottom: '16px', fontSize: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
                             {editingId !== null ? `Malzeme Düzenle (ID: ${editingId})` : 'Yeni Malzeme Kartı Ekle'}
