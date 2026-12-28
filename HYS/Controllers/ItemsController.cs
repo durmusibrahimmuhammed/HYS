@@ -77,6 +77,90 @@ namespace HYS.Controllers
             return Ok(result);
         }
 
+        [HttpGet("paged")]
+        public async Task<ActionResult<ItemPickerPageDto>> GetPagedItems(
+            [FromQuery] string? search = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20)
+        {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+            search = search?.Trim();
+
+            var query = _context.Items
+                .AsNoTracking()
+                .Where(i => i.IsActive);
+
+            if (!string.IsNullOrEmpty(search))
+            {
+                query = query.Where(i => i.Code.Contains(search) || i.Name.Contains(search));
+            }
+
+            var totalCount = await query.CountAsync();
+            var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
+            page = totalPages == 0 ? 1 : Math.Min(page, totalPages);
+
+            var items = await query
+                .OrderBy(i => i.Code)
+                .ThenBy(i => i.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(i => new ItemPickerItemDto(i.Id, i.Code, i.Name, i.Unit, 0))
+                .ToListAsync();
+
+            return Ok(new ItemPickerPageDto(totalCount, page, pageSize, totalPages, items));
+        }
+
+        [HttpGet("warehouse-stock")]
+        public async Task<ActionResult<WarehouseItemsPageDto>> GetWarehouseItems(
+            [FromQuery] int warehouseId,
+            [FromQuery] string? search = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20)
+        {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+            search = search?.Trim();
+
+            var itemIds = _context.ItemMovements
+                .AsNoTracking()
+                .Where(m => m.WarehouseId == warehouseId)
+                .Select(m => m.ItemId)
+                .Distinct();
+
+            var query = _context.Items
+                .AsNoTracking()
+                .Where(i => i.IsActive && itemIds.Contains(i.Id));
+
+            if (!string.IsNullOrEmpty(search))
+            {
+                query = query.Where(i => i.Code.Contains(search) || i.Name.Contains(search));
+            }
+
+            var totalCount = await query.CountAsync();
+            var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
+            page = totalPages == 0 ? 1 : Math.Min(page, totalPages);
+            var items = await query
+                .OrderBy(i => i.Code)
+                .ThenBy(i => i.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(i => new WarehouseStockItemDto(
+                    i.Id,
+                    i.Code,
+                    i.Name,
+                    i.Unit,
+                    (_context.ItemMovements
+                        .Where(m => m.WarehouseId == warehouseId && m.ItemId == i.Id && m.MovementType == ItemMovementType.In)
+                        .Sum(m => (decimal?)m.Quantity) ?? 0)
+                    - (_context.ItemMovements
+                        .Where(m => m.WarehouseId == warehouseId && m.ItemId == i.Id && m.MovementType == ItemMovementType.Out)
+                        .Sum(m => (decimal?)m.Quantity) ?? 0)))
+                .ToListAsync();
+
+            return Ok(new WarehouseItemsPageDto(totalCount, page, pageSize, totalPages, items));
+        }
+
         // 2. Yeni malzeme ekle (POST: api/items)
         [HttpPost]
         public async Task<ActionResult<Item>> CreateItem(Item item)
@@ -111,4 +195,32 @@ namespace HYS.Controllers
             return Ok(existing);
         }
     }
+
+    public sealed record WarehouseItemsPageDto(
+        int TotalCount,
+        int Page,
+        int PageSize,
+        int TotalPages,
+        IReadOnlyList<WarehouseStockItemDto> Items);
+
+    public sealed record WarehouseStockItemDto(
+        int Id,
+        string Code,
+        string Name,
+        string Unit,
+        decimal CurrentStock);
+
+    public sealed record ItemPickerPageDto(
+        int TotalCount,
+        int Page,
+        int PageSize,
+        int TotalPages,
+        IReadOnlyList<ItemPickerItemDto> Items);
+
+    public sealed record ItemPickerItemDto(
+        int Id,
+        string Code,
+        string Name,
+        string Unit,
+        decimal CurrentStock);
 }

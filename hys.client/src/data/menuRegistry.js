@@ -133,10 +133,10 @@ export const MENU_TREE = [
         icon: '⚙',
         children: [
             { id: 'user-admin', label: '👥 Kullanıcı ve Yetki Yönetimi', ready: true, favorite: true, permission: 'users.manage', aliases: ['kullanıcı yetki ekranı', 'kullanıcı yönetimi', 'kullanıcı listesi', 'kullanıcılar', 'rol izinleri', 'rol listesi', 'roller', 'yetki grubu listesi', 'kullanıcı grupları', 'gruplar'] },
-            { id: 'favorites', label: 'Sık Kullanılanlar', icon: '⭐', public: true, aliases: ['favoriler'] },
+            { id: 'favorites', label: 'Sık Kullanılanlar', icon: '⭐', ready: true, public: true, aliases: ['favoriler'] },
             { id: 'excel-import', label: 'Excel / Toplu Veri Aktarımı', icon: '📊', ready: true, favorite: true, permission: 'data-import.read', aliases: ['aktarım', 'veri aktarımı', 'excel aktarım', 'toplu veri aktarımı', 'excel içe aktarım'] },
             { id: 'ai-assistant', label: 'Yapay Zeka Asistanı', icon: '✨', ready: true, public: true, aliases: ['yapay zeka asistanı'] },
-            { id: 'help', label: 'Kullanım Kılavuzu', icon: '❔', public: true, aliases: ['yardım ekranı'] },
+            { id: 'help', label: 'Kullanım Kılavuzu', icon: '❔', ready: true, public: true, aliases: ['yardım ekranı'] },
             { id: 'audit-logs', label: 'İşlem Geçmişi', icon: '🧾', ready: true, favorite: true, permission: 'audit-logs.read', aliases: ['işlem kayıtları', 'denetim kayıtları', 'son işlemler', 'son kayıt'] },
             {
                 key: 'sistem-tanimlar',

@@ -15,8 +15,8 @@ public sealed class FinanceMovementsController(AppDbContext db) : ControllerBase
     [HttpGet]
     public async Task<ActionResult<IEnumerable<FinanceMovementDto>>> GetAll(CancellationToken cancellationToken)
     {
-        if (!User.HasClaim("permission", "currents.read"))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cari bilgileri için currents.read izni gerekir.", requiredPermission = "currents.read" });
+        if (!User.HasClaim("permission", "finance.read"))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Finans hareketlerini görüntülemek için finance.read izni gerekir.", requiredPermission = "finance.read" });
         var movements = await QueryMovements()
             .OrderByDescending(movement => movement.MovementDate)
             .ThenByDescending(movement => movement.Id)
@@ -28,8 +28,8 @@ public sealed class FinanceMovementsController(AppDbContext db) : ControllerBase
     [HttpGet("lookups")]
     public async Task<ActionResult<FinanceMovementLookupsDto>> GetLookups(CancellationToken cancellationToken)
     {
-        if (!User.HasClaim("permission", "currents.read"))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cari listesi için currents.read izni gerekir.", requiredPermission = "currents.read" });
+        if (!User.HasClaim("permission", "finance.read"))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Finans tanımlarını görüntülemek için finance.read izni gerekir.", requiredPermission = "finance.read" });
 
         var definitions = await db.FinanceDefinitions
             .AsNoTracking()
@@ -75,8 +75,8 @@ public sealed class FinanceMovementsController(AppDbContext db) : ControllerBase
         [FromQuery] DateTime? asOfDate,
         CancellationToken cancellationToken)
     {
-        if (!User.HasClaim("permission", "currents.read"))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cari bakiyesi için currents.read izni gerekir.", requiredPermission = "currents.read" });
+        if (!User.HasClaim("permission", "finance.read"))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cari bakiyesi için finance.read izni gerekir.", requiredPermission = "finance.read" });
         if (!await db.CurrentAccounts.AnyAsync(current => current.Id == currentAccountId, cancellationToken))
             return NotFound(new { message = "Cari kaydı bulunamadı." });
 
@@ -108,8 +108,8 @@ public sealed class FinanceMovementsController(AppDbContext db) : ControllerBase
         [FromBody] SaveFinanceMovementRequest request,
         CancellationToken cancellationToken)
     {
-        if (!User.HasClaim("permission", "currents.read"))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cari seçimi için currents.read izni gerekir.", requiredPermission = "currents.read" });
+        if (!User.HasClaim("permission", "finance.create"))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Finans hareketi oluşturmak için finance.create izni gerekir.", requiredPermission = "finance.create" });
         var error = await ValidateAsync(request, cancellationToken);
         if (error is not null) return BadRequest(new { message = error });
         var number = Clean(request.Number) ?? GenerateNumber();
@@ -145,8 +145,8 @@ public sealed class FinanceMovementsController(AppDbContext db) : ControllerBase
         [FromBody] SaveFinanceMovementRequest request,
         CancellationToken cancellationToken)
     {
-        if (!User.HasClaim("permission", "currents.read"))
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Cari seçimi için currents.read izni gerekir.", requiredPermission = "currents.read" });
+        if (!User.HasClaim("permission", "finance.update"))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Finans hareketini düzenlemek için finance.update izni gerekir.", requiredPermission = "finance.update" });
         var movement = await db.FinanceMovements.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (movement is null) return NotFound(new { message = "Finans hareketi bulunamadı." });
         if (await db.FinanceMovementLines.AnyAsync(

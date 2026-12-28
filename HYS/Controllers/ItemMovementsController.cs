@@ -32,15 +32,75 @@ namespace HYS.Controllers
             return totalIn - totalOut;
         }
 
-        // 1. Tüm stok hareketlerini Depo ve Malzeme adlarıyla birlikte listele
+        // 1. Depo ve Malzeme adlarıyla sunucu taraflı sayfalı hareket listesi
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<object>>> GetMovements()
+        public async Task<ActionResult<object>> GetMovements(
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 50,
+            [FromQuery] string? search = null,
+            [FromQuery] int? warehouseId = null,
+            [FromQuery] int? itemId = null,
+            [FromQuery] int? movementType = null,
+            [FromQuery] string? operationType = null,
+            [FromQuery] DateTime? dateFrom = null,
+            [FromQuery] DateTime? dateTo = null,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] string? sortDirection = null,
+            [FromQuery] int? id = null,
+            [FromQuery] string? documentNo = null)
         {
-            var movements = await _context.ItemMovements
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+            search = search?.Trim();
+            documentNo = documentNo?.Trim();
+
+            var query = _context.ItemMovements
+                .AsNoTracking()
                 .Include(m => m.Warehouse)
                 .Include(m => m.Item)
-                .OrderByDescending(m => m.MovementDate)
-                .ThenByDescending(m => m.Id)
+                .AsQueryable();
+
+            if (id.HasValue) query = query.Where(m => m.Id == id.Value);
+            if (!string.IsNullOrEmpty(documentNo)) query = query.Where(m => m.DocumentNo == documentNo);
+            if (warehouseId.HasValue) query = query.Where(m => m.WarehouseId == warehouseId.Value);
+            if (itemId.HasValue) query = query.Where(m => m.ItemId == itemId.Value);
+            if (movementType.HasValue) query = query.Where(m => m.MovementType == (ItemMovementType)movementType.Value);
+            if (string.Equals(operationType, "warehouse-transfer", StringComparison.OrdinalIgnoreCase))
+                query = query.Where(m => m.DocumentNo.StartsWith("TRF-"));
+            if (dateFrom.HasValue) query = query.Where(m => m.MovementDate >= dateFrom.Value);
+            if (dateTo.HasValue) query = query.Where(m => m.MovementDate < dateTo.Value.Date.AddDays(1));
+            if (!string.IsNullOrEmpty(search))
+            {
+                query = query.Where(m =>
+                    m.DocumentNo.Contains(search) ||
+                    (m.Description ?? "").Contains(search) ||
+                    (m.Item != null && (m.Item.Code.Contains(search) || m.Item.Name.Contains(search))) ||
+                    (m.Warehouse != null && (m.Warehouse.Code.Contains(search) || m.Warehouse.Name.Contains(search))));
+            }
+
+            var descending = string.Equals(sortDirection, "desc", StringComparison.OrdinalIgnoreCase);
+            IOrderedQueryable<ItemMovement> ordered = sortBy?.ToLowerInvariant() switch
+            {
+                "id" => descending ? query.OrderByDescending(m => m.Id) : query.OrderBy(m => m.Id),
+                "documentno" => descending ? query.OrderByDescending(m => m.DocumentNo) : query.OrderBy(m => m.DocumentNo),
+                "movementdate" => descending ? query.OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id) : query.OrderBy(m => m.MovementDate).ThenBy(m => m.Id),
+                "movementtype" => descending ? query.OrderByDescending(m => m.MovementType) : query.OrderBy(m => m.MovementType),
+                "warehouse" => descending ? query.OrderByDescending(m => m.Warehouse!.Name).ThenByDescending(m => m.Id) : query.OrderBy(m => m.Warehouse!.Name).ThenBy(m => m.Id),
+                "item" => descending ? query.OrderByDescending(m => m.Item!.Name).ThenByDescending(m => m.Id) : query.OrderBy(m => m.Item!.Name).ThenBy(m => m.Id),
+                "quantity" => descending ? query.OrderByDescending(m => m.Quantity) : query.OrderBy(m => m.Quantity),
+                "unitprice" => descending ? query.OrderByDescending(m => m.UnitPrice) : query.OrderBy(m => m.UnitPrice),
+                "sourcetype" => descending ? query.OrderByDescending(m => m.SourceType) : query.OrderBy(m => m.SourceType),
+                "description" => descending ? query.OrderByDescending(m => m.Description) : query.OrderBy(m => m.Description),
+                _ => query.OrderByDescending(m => m.MovementDate).ThenByDescending(m => m.Id)
+            };
+
+            var totalCount = await query.CountAsync();
+            var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
+            page = totalPages == 0 ? 1 : Math.Min(page, totalPages);
+
+            var movements = await ordered
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .Select(m => new
                 {
                     m.Id,
@@ -64,7 +124,71 @@ namespace HYS.Controllers
                 })
                 .ToListAsync();
 
-            return Ok(movements);
+            var transferDocuments = movements
+                .Where(m => m.DocumentNo.StartsWith("TRF-", StringComparison.OrdinalIgnoreCase))
+                .Select(m => m.DocumentNo)
+                .Distinct()
+                .ToList();
+
+            var transferPairs = await _context.ItemMovements
+                .AsNoTracking()
+                .Include(m => m.Warehouse)
+                .Where(m => transferDocuments.Contains(m.DocumentNo))
+                .Select(m => new
+                {
+                    m.DocumentNo,
+                    m.MovementType,
+                    m.WarehouseId,
+                    WarehouseCode = m.Warehouse != null ? m.Warehouse.Code : "",
+                    WarehouseName = m.Warehouse != null ? m.Warehouse.Name : ""
+                })
+                .ToListAsync();
+
+            var items = movements.Select(m =>
+            {
+                var pair = transferPairs.Where(t => t.DocumentNo == m.DocumentNo).ToList();
+                var outMov = pair.FirstOrDefault(t => t.MovementType == ItemMovementType.Out);
+                var inMov = pair.FirstOrDefault(t => t.MovementType == ItemMovementType.In);
+                var isTransfer = m.DocumentNo.StartsWith("TRF-", StringComparison.OrdinalIgnoreCase);
+                return new
+                {
+                    m.Id,
+                    m.DocumentNo,
+                    m.MovementDate,
+                    m.MovementType,
+                    m.WarehouseId,
+                    m.WarehouseCode,
+                    m.WarehouseName,
+                    m.ItemId,
+                    m.ItemCode,
+                    m.ItemName,
+                    m.ItemUnit,
+                    m.Quantity,
+                    m.UnitPrice,
+                    m.TotalAmount,
+                    m.Description,
+                    m.SourceType,
+                    m.ExternalReferenceId,
+                    m.CreatedAt,
+                    OperationType = isTransfer ? "warehouse-transfer" : (m.MovementType == ItemMovementType.In ? "stock-in" : "stock-out"),
+                    OperationLabel = isTransfer ? "Depo Transferi" : (m.MovementType == ItemMovementType.In ? "+ Stok Girişi" : "- Stok Çıkışı"),
+                    FromWarehouseId = isTransfer ? outMov?.WarehouseId : (m.MovementType == ItemMovementType.Out ? m.WarehouseId : (int?)null),
+                    FromWarehouseCode = isTransfer ? outMov?.WarehouseCode : (m.MovementType == ItemMovementType.Out ? m.WarehouseCode : ""),
+                    FromWarehouseName = isTransfer ? outMov?.WarehouseName : (m.MovementType == ItemMovementType.Out ? m.WarehouseName : ""),
+                    ToWarehouseId = isTransfer ? inMov?.WarehouseId : (m.MovementType == ItemMovementType.In ? m.WarehouseId : (int?)null),
+                    ToWarehouseCode = isTransfer ? inMov?.WarehouseCode : (m.MovementType == ItemMovementType.In ? m.WarehouseCode : ""),
+                    ToWarehouseName = isTransfer ? inMov?.WarehouseName : (m.MovementType == ItemMovementType.In ? m.WarehouseName : "")
+                };
+            }).ToList();
+
+            return Ok(new
+            {
+                totalCount,
+                page,
+                pageSize,
+                totalPages,
+                items
+            });
         }
 
         // 2. Depo + Malzeme bazlı Anlık Stok Bakiyelerini hesapla
@@ -114,6 +238,13 @@ namespace HYS.Controllers
                 .ToList();
 
             return Ok(result);
+        }
+
+        [HttpGet("stock")]
+        public async Task<ActionResult<object>> GetStock([FromQuery] int warehouseId, [FromQuery] int itemId)
+        {
+            var currentStock = await GetStockExcludingIdsAsync(warehouseId, itemId);
+            return Ok(new { warehouseId, itemId, currentStock });
         }
 
         // 3. Yeni stok giriş / çıkış hareketi ekle

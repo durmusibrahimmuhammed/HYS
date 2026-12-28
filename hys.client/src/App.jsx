@@ -67,6 +67,9 @@ function App() {
     const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
     const [topMaterialMenuOpen, setTopMaterialMenuOpen] = useState(false);
     const [topMaterialFlyout, setTopMaterialFlyout] = useState(null);
+    const [topModuleMenuOpen, setTopModuleMenuOpen] = useState(null);
+    const [topModuleSubOpen, setTopModuleSubOpen] = useState(null);
+    const [topModuleLeft, setTopModuleLeft] = useState(180);
     const menuLayout = resolveMenuLayout(appearance);
 
     const [expandedGroups, setExpandedGroups] = useState({ malzeme: true });
@@ -252,6 +255,12 @@ function App() {
                 return;
             }
 
+            if (topModuleMenuOpen && e.key === 'Escape') {
+                setTopModuleMenuOpen(null);
+                setTopModuleSubOpen(null);
+                return;
+            }
+
             if (!isCapturingFavoriteKey) {
                 const tag = e.target?.tagName?.toUpperCase();
                 const isTypingInInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -274,7 +283,7 @@ function App() {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isShortcutModalOpen, capturingKey, isStartupModalOpen, isMenuOpen, topMaterialMenuOpen, isCapturingFavoriteKey, favorites]);
+    }, [isShortcutModalOpen, capturingKey, isStartupModalOpen, isMenuOpen, topMaterialMenuOpen, topModuleMenuOpen, isCapturingFavoriteKey, favorites]);
 
     const openShortcutModal = () => {
         setShortcutError('');
@@ -511,25 +520,25 @@ function App() {
                     </button>}
 
                     {menuLayout === 'top' && <nav className="hys-module-tabs" aria-label="Ana modüller" style={{ display: 'flex', alignItems: 'stretch', height: '56px', gap: '2px' }}>
-                        {[
-                            { key: 'malzeme', label: 'Malzeme Yönetimi', icon: '📦' },
-                            { key: 'demirbas', label: 'Varlık Yönetimi', icon: '🏷' },
-                            { key: 'finance', label: 'Finans Yönetimi', icon: '🏦' },
-                        ].map((tab) => {
-                            const isActiveModule = tab.key === 'malzeme' ? topMaterialMenuOpen : expandedGroups[tab.key] && isMenuOpen;
+                        {visibleMenuTree.map((tab) => {
+                            const isActiveModule = tab.key === 'malzeme'
+                                ? topMaterialMenuOpen
+                                : topModuleMenuOpen === tab.key;
                             return (
                                 <button
                                     key={tab.key}
                                     type="button"
-                                    onClick={() => {
+                                    onClick={(event) => {
                                         setIsMenuOpen(false);
                                         setTopMaterialFlyout(null);
+                                        setTopModuleSubOpen(null);
                                         if (tab.key === 'malzeme') {
                                             setTopMaterialMenuOpen((open) => !open);
+                                            setTopModuleMenuOpen(null);
                                         } else {
                                             setTopMaterialMenuOpen(false);
-                                            setExpandedGroups((prev) => ({ ...prev, [tab.key]: true }));
-                                            setIsMenuOpen(true);
+                                            setTopModuleLeft(event.currentTarget.getBoundingClientRect().left);
+                                            setTopModuleMenuOpen((open) => open === tab.key ? null : tab.key);
                                         }
                                     }}
                                     style={{
@@ -710,6 +719,123 @@ function App() {
                                 ))}
                             </div>
                         )}
+                    </div>
+                </>
+            )}
+
+            {menuLayout === 'top' && topModuleMenuOpen && (
+                <>
+                    <div
+                        onClick={() => { setTopModuleMenuOpen(null); setTopModuleSubOpen(null); }}
+                        style={{ position: 'fixed', inset: '56px 0 0 0', zIndex: 1490, backgroundColor: 'transparent' }}
+                    />
+                    <div
+                        role="menu"
+                        aria-label={visibleMenuTree.find((tab) => tab.key === topModuleMenuOpen)?.label || 'Modül menüsü'}
+                        style={{
+                            position: 'fixed',
+                            top: '56px',
+                            left: `${Math.max(8, topModuleLeft)}px`,
+                            zIndex: 1495,
+                            width: '280px',
+                            maxHeight: 'calc(100vh - 76px)',
+                            overflowY: 'auto',
+                            padding: '6px',
+                            backgroundColor: '#fff',
+                            border: '1px solid #94a3b8',
+                            borderTop: 'none',
+                            boxShadow: '0 10px 24px rgba(15, 23, 42, 0.22)',
+                            borderRadius: '0 0 8px 8px',
+                        }}
+                    >
+                        {visibleMenuTree.find((tab) => tab.key === topModuleMenuOpen)?.children?.map((child) => {
+                            if (child.screens) {
+                                const isSubOpen = topModuleSubOpen === child.key;
+                                return (
+                                    <div key={child.key}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setTopModuleSubOpen((open) => open === child.key ? null : child.key)}
+                                            style={{
+                                                width: '100%',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                padding: '9px 10px',
+                                                border: 0,
+                                                background: isSubOpen ? '#fde68a' : '#f8fafc',
+                                                color: '#1e293b',
+                                                borderRadius: '5px',
+                                                cursor: 'pointer',
+                                                textAlign: 'left',
+                                                fontSize: '13px',
+                                                fontWeight: '700',
+                                                marginTop: '2px',
+                                            }}
+                                        >
+                                            <span>{child.icon} {child.label}</span>
+                                            <span style={{ fontSize: '10px' }}>{isSubOpen ? '▼' : '▶'}</span>
+                                        </button>
+                                        {isSubOpen && (
+                                            <div style={{ padding: '4px 4px 4px 12px', borderLeft: '2px solid #e2e8f0', marginLeft: '8px' }}>
+                                                {child.screens.map((screen) => (
+                                                    <button
+                                                        key={screen.id}
+                                                        type="button"
+                                                        onClick={() => handleScreenClick(screen)}
+                                                        style={{
+                                                            width: '100%',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'space-between',
+                                                            gap: '8px',
+                                                            padding: '8px 10px',
+                                                            border: 0,
+                                                            background: activePage === screen.id ? '#2563eb' : 'transparent',
+                                                            color: activePage === screen.id ? '#fff' : screen.ready ? '#1e293b' : '#64748b',
+                                                            borderRadius: '5px',
+                                                            cursor: 'pointer',
+                                                            textAlign: 'left',
+                                                            fontSize: '12px',
+                                                        }}
+                                                    >
+                                                        <span>{screen.label}</span>
+                                                        {!screen.ready && <span style={{ fontSize: '9px', background: '#e2e8f0', padding: '2px 5px', borderRadius: '4px' }}>{screen.phase}</span>}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            }
+
+                            return (
+                                <button
+                                    key={child.id}
+                                    type="button"
+                                    onClick={() => handleScreenClick(child)}
+                                    style={{
+                                        width: '100%',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '8px',
+                                        padding: '9px 10px',
+                                        border: 0,
+                                        background: activePage === child.id ? '#2563eb' : 'transparent',
+                                        color: activePage === child.id ? '#fff' : child.ready ? '#1e293b' : '#64748b',
+                                        borderRadius: '5px',
+                                        cursor: 'pointer',
+                                        textAlign: 'left',
+                                        fontSize: '13px',
+                                        fontWeight: '600',
+                                    }}
+                                >
+                                    <span>{child.icon} {child.label}</span>
+                                    {!child.ready && <span style={{ fontSize: '9px', background: '#e2e8f0', padding: '2px 5px', borderRadius: '4px' }}>{child.phase}</span>}
+                                </button>
+                            );
+                        })}
                     </div>
                 </>
             )}

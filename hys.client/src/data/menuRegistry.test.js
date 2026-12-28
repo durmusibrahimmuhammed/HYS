@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
     INVENTORY_OPERATION_TYPE_OPTIONS,
     MATERIAL_DEFINITION_SCREENS,
     MATERIAL_REPORT_SCREENS,
     MENU_TREE,
+    getMenuScreens,
     resolveMenuLayout,
 } from './menuRegistry.js';
 
@@ -57,4 +59,80 @@ test('Malzeme report navigation is present and only the Ambar screen is data-bac
     const warehouse = MATERIAL_DEFINITION_SCREENS.find((screen) => screen.id === 'warehouses');
     assert.equal(warehouse.ready, true);
     assert.equal(MATERIAL_DEFINITION_SCREENS.filter((screen) => screen.ready).length, 1);
+});
+
+test('Finance and Sistem remain registered with their submenu entries', () => {
+    const finance = MENU_TREE.find((group) => group.key === 'finance');
+    const sistem = MENU_TREE.find((group) => group.key === 'sistem');
+
+    assert.ok(finance);
+    assert.equal(finance.children.find((child) => child.id === 'finance-movements')?.label, 'Finans Hareketleri');
+    assert.ok(sistem);
+    assert.ok(sistem.children.some((child) => child.id === 'user-admin'));
+    assert.ok(sistem.children.some((child) => child.key === 'sistem-tanimlar'));
+});
+
+test('Registered ready screens have route or interaction handlers outside Malzeme', () => {
+    const appSource = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+    const handledScreenIds = new Set([
+        'custody',
+        'asset-cards',
+        'currents',
+        'current-definitions',
+        'finance-movements',
+        'work-orders',
+        'work-order-statuses',
+        'work-order-priorities',
+        'work-order-types',
+        'work-order-work-types',
+        'work-order-waiting-reasons',
+        'progress-billing',
+        'contracts',
+        'user-admin',
+        'favorites',
+        'excel-import',
+        'ai-assistant',
+        'help',
+        'audit-logs',
+        'integration-params',
+        'shortcuts',
+        'startup-setting',
+        'permission-catalog',
+        'account-security',
+        'appearance-settings',
+    ]);
+    const readyOutsideMalzeme = getMenuScreens().filter((screen) =>
+        screen.ready === true &&
+        !['items', 'stock-movements', 'warehouses', 'material-scopes', 'material-groups',
+            'material-special-codes', 'material-recipes', 'material-types', 'material-units',
+            'currency-units', 'material-unit-prices', 'material-reports'].includes(screen.id) &&
+        screen.id !== 'home'
+    );
+
+    for (const screen of readyOutsideMalzeme) {
+        assert.ok(handledScreenIds.has(screen.id), `${screen.id} must be listed in the function map`);
+        if (screen.permission === 'work-orders.menu' && appSource.includes('WORK_ORDER_DEFINITION_SCREENS.map')) {
+            continue;
+        }
+        assert.match(
+            appSource,
+            new RegExp(`activePage === ['"]${screen.id}['"]|screen\\.id === ['"]${screen.id}['"]|id: ['"]${screen.id}['"]`),
+            `${screen.label} (${screen.id}) must have an App route or interaction handler`
+        );
+    }
+
+    const unready = getMenuScreens().filter((screen) => screen.ready === false);
+    assert.ok(unready.length > 0);
+    assert.ok(unready.every((screen) => screen.phase === 'Planlandı'));
+});
+
+test('Top layout renders a dropdown for every non-Malzeme module', () => {
+    const appSource = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+
+    assert.match(appSource, /topModuleMenuOpen/);
+    assert.match(appSource, /role="menu"/);
+    assert.match(appSource, /visibleMenuTree\.find\(\(tab\) => tab\.key === topModuleMenuOpen\)/);
+
+    const nonMalzemeGroups = MENU_TREE.filter((group) => group.key !== 'malzeme');
+    assert.ok(nonMalzemeGroups.length >= 6);
 });

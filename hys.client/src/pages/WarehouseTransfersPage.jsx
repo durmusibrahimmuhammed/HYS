@@ -11,12 +11,17 @@ import ExcelExportButton from '../components/ExcelExportButton';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
 import useTableGrouping from '../hooks/useTableGrouping';
+import {
+    buildWarehouseItemSearchUrl,
+    createWarehouseTransferItemSelection,
+    WAREHOUSE_ITEM_PAGE_SIZE,
+} from '../utils/warehouseTransferItemPicker';
 
 const TRANSFERS_URL = 'https://localhost:7027/api/itemmovements/transfers';
 const TRANSFER_POST_URL = 'https://localhost:7027/api/itemmovements/transfer';
-const BALANCES_URL = 'https://localhost:7027/api/itemmovements/balances';
+const ITEM_STOCK_URL = 'https://localhost:7027/api/itemmovements/stock';
 const WAREHOUSES_URL = 'https://localhost:7027/api/warehouses';
-const ITEMS_URL = 'https://localhost:7027/api/items';
+const WAREHOUSE_ITEMS_URL = 'https://localhost:7027/api/items/warehouse-stock';
 
 const SOURCE_LABELS = {
     1: 'Manuel (Arayüz)',
@@ -80,14 +85,23 @@ const TRANSFER_COLUMN_KEYS = TRANSFER_COLUMNS.map((column) => column.key);
 
 function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditDocNo, onClearPendingEdit }) {
     const [transfers, setTransfers] = useState([]);
-    const [balances, setBalances] = useState([]);
     const [warehouses, setWarehouses] = useState([]);
-    const [items, setItems] = useState([]);
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [modalError, setModalError] = useState('');
     const [selectedDocNo, setSelectedDocNo] = useState(null);
+    const [isItemPickerOpen, setIsItemPickerOpen] = useState(false);
+    const [itemSearch, setItemSearch] = useState('');
+    const [itemPage, setItemPage] = useState(1);
+    const [itemPageData, setItemPageData] = useState([]);
+    const [itemTotalCount, setItemTotalCount] = useState(0);
+    const [itemTotalPages, setItemTotalPages] = useState(0);
+    const [itemPickerLoading, setItemPickerLoading] = useState(false);
+    const [itemPickerError, setItemPickerError] = useState('');
+    const [selectedItem, setSelectedItem] = useState(null);
+    const [warehouseStocks, setWarehouseStocks] = useState({ source: null, target: null });
+    const [stockError, setStockError] = useState('');
 
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
     const [page, setPage] = useState(1);
@@ -116,30 +130,36 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
     const formRef = useRef(null);
 
     const activeWarehouses = warehouses.filter((w) => w.isActive);
-    const activeItems = items.filter((i) => i.isActive);
     const selectedTransfer = transfers.find((t) => t.documentNo === selectedDocNo);
 
     const activeWarehousesRef = useRef(activeWarehouses);
-    const activeItemsRef = useRef(activeItems);
     useEffect(() => {
         activeWarehousesRef.current = activeWarehouses;
-        activeItemsRef.current = activeItems;
-    }, [activeWarehouses, activeItems]);
+    }, [activeWarehouses]);
 
     const openAddModal = useCallback(() => {
         if (!hasPermission('warehouse-transfers.create')) return;
         setError('');
         setModalError('');
-        if (activeWarehousesRef.current.length < 2 || activeItemsRef.current.length === 0) {
-            setError('Depo transferi yapabilmek için en az 2 aktif Depo ve 1 aktif Malzeme Kartı tanımlı olmalıdır.');
+        if (activeWarehousesRef.current.length < 2) {
+            setError('Depo transferi yapabilmek için en az 2 aktif Depo tanımlı olmalıdır.');
             return;
         }
         setEditingDocNo(null);
         setFormData({
             documentNo: '', movementDate: todayStr(),
             fromWarehouseId: activeWarehousesRef.current[0].id, toWarehouseId: activeWarehousesRef.current[1].id,
-            itemId: activeItemsRef.current[0].id, quantity: '', unitPrice: 0, description: '', sourceType: 1, externalReferenceId: '',
+            itemId: '', quantity: '', unitPrice: 0, description: '', sourceType: 1, externalReferenceId: '',
         });
+        setSelectedItem(null);
+        setItemSearch('');
+        setItemPage(1);
+        setItemPageData([]);
+        setItemTotalCount(0);
+        setItemTotalPages(0);
+        setItemPickerLoading(true);
+        setItemPickerError('');
+        setIsItemPickerOpen(true);
         setIsModalOpen(true);
     }, []);
 
@@ -148,6 +168,14 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
         setError('');
         setModalError('');
         setEditingDocNo(trf.documentNo);
+        setSelectedItem({
+            id: trf.itemId,
+            code: trf.itemCode,
+            name: trf.itemName,
+            unit: trf.itemUnit,
+        });
+        setStockError('');
+        setIsItemPickerOpen(false);
         setFormData({
             documentNo: trf.documentNo || '',
             movementDate: String(trf.movementDate || '').slice(0, 10) || todayStr(),
@@ -178,7 +206,10 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
             const pressed = normalizeCombo(pressedCombo);
 
             if (pressed === normalizeCombo(shortcutMap.CLOSE_MODAL)) {
-                if (isModalOpen || contextMenu) {
+                if (isItemPickerOpen) {
+                    e.preventDefault();
+                    setIsItemPickerOpen(false);
+                } else if (isModalOpen || contextMenu) {
                     e.preventDefault();
                     setIsModalOpen(false);
                     setContextMenu(null);
@@ -218,7 +249,7 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isModalOpen, isShortcutModalOpen, selectedTransfer, contextMenu, shortcutMap, activeWarehouses.length, activeItems.length, openAddModal]);
+    }, [isModalOpen, isItemPickerOpen, isShortcutModalOpen, selectedTransfer, contextMenu, shortcutMap, activeWarehouses.length, openAddModal]);
 
     const fetchAll = async (retryAttempt = 0) => {
         if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
@@ -226,25 +257,19 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
         try {
             setLoading(true);
             setError('');
-            const [trfRes, balRes, whRes, itRes] = await Promise.all([
+            const [trfRes, whRes] = await Promise.all([
                 apiFetch(TRANSFERS_URL),
-                apiFetch(BALANCES_URL),
                 apiFetch(WAREHOUSES_URL),
-                apiFetch(ITEMS_URL),
             ]);
 
-            if (!trfRes.ok || !balRes.ok || !whRes.ok || !itRes.ok) {
+            if (!trfRes.ok || !whRes.ok) {
                 throw new Error('Transfer verileri alınırken sunucu hatası oluştu.');
             }
 
-            const [trfData, balData, whData, itData] = await Promise.all([
-                trfRes.json(), balRes.json(), whRes.json(), itRes.json(),
-            ]);
+            const [trfData, whData] = await Promise.all([trfRes.json(), whRes.json()]);
 
             setTransfers(trfData);
-            setBalances(balData);
             setWarehouses(whData);
-            setItems(itData);
             if (initialEditDocNo) {
                 const target = trfData.find((t) => t.documentNo === initialEditDocNo);
                 if (target) {
@@ -329,6 +354,10 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
     const handleSave = async (e) => {
         e.preventDefault();
         setModalError('');
+        if (!formData.itemId) {
+            setModalError('Lütfen kaynak depoda hareket kaydı bulunan bir malzeme seçin.');
+            return;
+        }
 
         const payload = {
             documentNo: formData.documentNo.trim(),
@@ -366,12 +395,100 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
         }
     };
 
-    const getBalance = (whId, itId) => {
-        const found = balances.find((b) => b.warehouseId === Number(whId) && b.itemId === Number(itId));
-        return found ? found.currentStock : 0;
+    const handleSelectItem = (item) => {
+        const selection = createWarehouseTransferItemSelection(item);
+        setFormData((previous) => ({ ...previous, itemId: selection.itemId }));
+        setSelectedItem(selection.item);
+        setStockError('');
+        setIsItemPickerOpen(false);
+        setItemPickerError('');
     };
 
-    const selectedItemObj = items.find((i) => i.id === Number(formData.itemId));
+    const handleSourceWarehouseChange = (warehouseId) => {
+        setFormData((previous) => ({ ...previous, fromWarehouseId: warehouseId, itemId: '' }));
+        setSelectedItem(null);
+        setStockError('');
+        setItemSearch('');
+        setItemPage(1);
+        setItemPageData([]);
+        setItemTotalCount(0);
+        setItemTotalPages(0);
+        setItemPickerLoading(true);
+        setItemPickerError('');
+        setIsItemPickerOpen(true);
+    };
+
+    useEffect(() => {
+        if (!isItemPickerOpen || !formData.fromWarehouseId) return undefined;
+
+        const controller = new AbortController();
+        const timeout = window.setTimeout(async () => {
+            try {
+                setItemPickerLoading(true);
+                setItemPickerError('');
+                const url = buildWarehouseItemSearchUrl(WAREHOUSE_ITEMS_URL, {
+                    warehouseId: formData.fromWarehouseId,
+                    search: itemSearch,
+                    page: itemPage,
+                    pageSize: WAREHOUSE_ITEM_PAGE_SIZE,
+                });
+                const response = await apiFetch(url, { signal: controller.signal });
+                if (!response.ok) {
+                    throw new Error('Malzeme listesi alınırken sunucu hatası oluştu.');
+                }
+
+                const result = await response.json();
+                setItemPageData(result.items);
+                setItemTotalCount(result.totalCount);
+                setItemTotalPages(result.totalPages);
+            } catch (err) {
+                if (err.name !== 'AbortError') setItemPickerError(err.message);
+            } finally {
+                if (!controller.signal.aborted) setItemPickerLoading(false);
+            }
+        }, itemSearch.trim() ? 300 : 0);
+
+        return () => {
+            window.clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [isItemPickerOpen, formData.fromWarehouseId, itemSearch, itemPage]);
+
+    useEffect(() => {
+        if (!isModalOpen || !formData.itemId) return undefined;
+
+        const controller = new AbortController();
+        const getStock = async (warehouseId) => {
+            const query = new URLSearchParams({
+                warehouseId: String(warehouseId),
+                itemId: String(formData.itemId),
+            });
+            const response = await apiFetch(`${ITEM_STOCK_URL}?${query}`, { signal: controller.signal });
+            if (!response.ok) throw new Error('Stok bakiyesi alınırken sunucu hatası oluştu.');
+            return response.json();
+        };
+
+        Promise.all([getStock(formData.fromWarehouseId), getStock(formData.toWarehouseId)])
+            .then(([source, target]) => {
+                setWarehouseStocks({
+                    itemId: formData.itemId,
+                    fromWarehouseId: formData.fromWarehouseId,
+                    toWarehouseId: formData.toWarehouseId,
+                    source: source.currentStock,
+                    target: target.currentStock,
+                });
+            })
+            .catch((err) => {
+                if (err.name !== 'AbortError') setStockError(err.message);
+            });
+
+        return () => controller.abort();
+    }, [isModalOpen, formData.itemId, formData.fromWarehouseId, formData.toWarehouseId]);
+
+    const selectedItemObj = selectedItem;
+    const stocksAreCurrent = warehouseStocks.itemId === formData.itemId
+        && warehouseStocks.fromWarehouseId === formData.fromWarehouseId
+        && warehouseStocks.toWarehouseId === formData.toWarehouseId;
     const visibleTransferColumns = transferLayout.visibleColumns
         .map((key) => TRANSFER_COLUMNS.find((column) => column.key === key))
         .filter(Boolean);
@@ -557,7 +674,7 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                                 <div>
                                     <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Kaynak Depo (Çıkacak) *</label>
-                                    <select value={formData.fromWarehouseId} onChange={(e) => setFormData({ ...formData, fromWarehouseId: e.target.value })} required style={inputStyle}>
+                                    <select value={formData.fromWarehouseId} onChange={(e) => handleSourceWarehouseChange(e.target.value)} required style={inputStyle}>
                                         {activeWarehouses.map((w) => (
                                             <option key={w.id} value={w.id}>{w.code} - {w.name}</option>
                                         ))}
@@ -575,17 +692,23 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
 
                             <div>
                                 <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Transfer Edilecek Malzeme *</label>
-                                <select value={formData.itemId} onChange={(e) => setFormData({ ...formData, itemId: e.target.value })} required style={inputStyle}>
-                                    {activeItems.map((i) => (
-                                        <option key={i.id} value={i.id}>{i.code} - {i.name} ({i.unit})</option>
-                                    ))}
-                                </select>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px' }}>
+                                    <div style={{ ...inputStyle, minHeight: '20px', color: selectedItemObj ? '#1e293b' : '#64748b' }}>
+                                        {selectedItemObj
+                                            ? `${selectedItemObj.code} - ${selectedItemObj.name} (${selectedItemObj.unit})`
+                                            : 'Malzeme seçilmedi'}
+                                    </div>
+                                    <button type="button" onClick={() => setIsItemPickerOpen(true)} style={{ padding: '8px 12px', border: '1px solid #2563eb', borderRadius: '6px', backgroundColor: '#eff6ff', color: '#1d4ed8', cursor: 'pointer', fontWeight: '600' }}>
+                                        Malzeme Seç
+                                    </button>
+                                </div>
                             </div>
 
                             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '6px', fontSize: '13px', color: '#0369a1' }}>
-                                <span>Kaynak Stok: <strong>{getBalance(formData.fromWarehouseId, formData.itemId)} {selectedItemObj?.unit || ''}</strong></span>
-                                <span>Hedef Stok: <strong>{getBalance(formData.toWarehouseId, formData.itemId)} {selectedItemObj?.unit || ''}</strong></span>
+                                <span>Kaynak Stok: <strong>{stocksAreCurrent ? warehouseStocks.source : '—'} {selectedItemObj?.unit || ''}</strong></span>
+                                <span>Hedef Stok: <strong>{stocksAreCurrent ? warehouseStocks.target : '—'} {selectedItemObj?.unit || ''}</strong></span>
                             </div>
+                            {stockError && <div style={{ color: '#991b1b', fontSize: '12px' }}>{stockError}</div>}
 
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                                 <div>
@@ -609,7 +732,7 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                             </div>
 
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
-                                <ActionButton action="cancel" variant="secondary" onClick={() => setIsModalOpen(false)}>
+                                <ActionButton action="cancel" variant="secondary" onClick={() => { setIsModalOpen(false); setIsItemPickerOpen(false); }}>
                                     İptal ({shortcutMap.CLOSE_MODAL})
                                 </ActionButton>
                                 <button type="submit" style={{ padding: '9px 22px', backgroundColor: '#2563eb', color: '#ffffff', border: 'none', borderRadius: '6px', fontWeight: '600', cursor: 'pointer' }}>
@@ -618,6 +741,78 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                             </div>
                         </form>
                     </div>
+                </div>
+            )}
+
+            {isItemPickerOpen && isModalOpen && (
+                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2100, padding: '16px' }}>
+                    <section role="dialog" aria-modal="true" aria-labelledby="warehouse-item-picker-title" style={{ width: 'min(760px, 96vw)', maxHeight: '88vh', overflow: 'auto', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '22px', boxShadow: '0 12px 32px rgba(0,0,0,0.25)', textAlign: 'left' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '14px' }}>
+                            <div>
+                                <h2 id="warehouse-item-picker-title" style={{ margin: 0, fontSize: '18px' }}>Malzeme Listesi</h2>
+                                <div style={{ marginTop: '4px', color: '#64748b', fontSize: '12px' }}>
+                                    Kaynak depoda hareket kaydı bulunan malzemeler · {itemTotalCount} kayıt
+                                </div>
+                            </div>
+                            <button type="button" onClick={() => setIsItemPickerOpen(false)} aria-label="Malzeme listesini kapat" style={{ border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: '#ffffff', padding: '6px 10px', cursor: 'pointer' }}>Kapat</button>
+                        </div>
+
+                        <input
+                            type="search"
+                            autoFocus
+                            placeholder="Malzeme kodu veya adı ara..."
+                            value={itemSearch}
+                            onChange={(event) => {
+                                setItemSearch(event.target.value);
+                                setItemPage(1);
+                                setItemPageData([]);
+                                setItemPickerLoading(true);
+                            }}
+                            style={{ ...inputStyle, marginBottom: '12px' }}
+                        />
+
+                        {itemPickerError && <div role="alert" style={{ padding: '10px', marginBottom: '12px', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '6px' }}>{itemPickerError}</div>}
+                        <div style={{ minHeight: '120px', border: '1px solid #cbd5e1', borderRadius: '6px', overflowX: 'auto' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+                                <thead>
+                                    <tr style={{ backgroundColor: '#f1f5f9' }}>
+                                        <th style={{ padding: '9px' }}>Kod</th>
+                                        <th style={{ padding: '9px' }}>Malzeme</th>
+                                        <th style={{ padding: '9px' }}>Birim</th>
+                                        <th style={{ padding: '9px', textAlign: 'right' }}>Kaynak Stok</th>
+                                        <th style={{ padding: '9px' }} />
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {itemPickerLoading ? (
+                                        <tr><td colSpan={5} style={{ padding: '22px', textAlign: 'center', color: '#64748b' }}>Malzemeler yükleniyor...</td></tr>
+                                    ) : itemPageData.length === 0 ? (
+                                        <tr><td colSpan={5} style={{ padding: '22px', textAlign: 'center', color: '#64748b' }}>
+                                            {itemSearch.trim() ? 'Arama kriterine uygun malzeme bulunamadı.' : 'Bu depoda hareket kaydı bulunan malzeme yok.'}
+                                        </td></tr>
+                                    ) : itemPageData.map((item) => (
+                                        <tr key={item.id} onDoubleClick={() => handleSelectItem(item)} style={{ borderTop: '1px solid #e2e8f0' }}>
+                                            <td style={{ padding: '9px' }}>{item.code}</td>
+                                            <td style={{ padding: '9px' }}>{item.name}</td>
+                                            <td style={{ padding: '9px' }}>{item.unit}</td>
+                                            <td style={{ padding: '9px', textAlign: 'right' }}>{item.currentStock}</td>
+                                            <td style={{ padding: '6px', textAlign: 'right' }}>
+                                                <button type="button" onClick={() => handleSelectItem(item)} style={{ padding: '6px 11px', border: 'none', borderRadius: '5px', backgroundColor: '#2563eb', color: '#ffffff', cursor: 'pointer' }}>Seç</button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px', fontSize: '13px', color: '#475569' }}>
+                            <span>Sayfa {itemTotalPages ? itemPage : 0} / {itemTotalPages}</span>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                                <button type="button" disabled={itemPage <= 1 || itemPickerLoading} onClick={() => { setItemPageData([]); setItemPickerLoading(true); setItemPage((current) => current - 1); }} style={{ padding: '6px 10px', border: '1px solid #cbd5e1', borderRadius: '5px', backgroundColor: '#ffffff', cursor: 'pointer' }}>Önceki</button>
+                                <button type="button" disabled={itemPage >= itemTotalPages || itemPickerLoading} onClick={() => { setItemPageData([]); setItemPickerLoading(true); setItemPage((current) => current + 1); }} style={{ padding: '6px 10px', border: '1px solid #cbd5e1', borderRadius: '5px', backgroundColor: '#ffffff', cursor: 'pointer' }}>Sonraki</button>
+                            </div>
+                        </div>
+                    </section>
                 </div>
             )}
         </div>
