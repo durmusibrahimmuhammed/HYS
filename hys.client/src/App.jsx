@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import WarehousesPage from './pages/WarehousesPage';
 import ItemsPage from './pages/ItemsPage';
 import ItemMovementsPage from './pages/ItemMovementsPage';
-import WarehouseTransfersPage from './pages/WarehouseTransfersPage';
 import FavoritesPage from './pages/FavoritesPage';
 import DataImportPage from './pages/DataImportPage';
 import UserGuidePage from './pages/UserGuidePage';
@@ -26,14 +25,14 @@ import WorkOrdersPage from './pages/WorkOrdersPage';
 import FinanceMovementsPage from './pages/FinanceMovementsPage';
 import { apiFetch, clearAccessToken, getAccessToken } from './apiClient';
 import { setCurrentPermissions } from './auth/permissionAccess';
-import { getScreenById, MENU_TREE, READY_SCREENS, WORK_ORDER_DEFINITION_SCREENS } from './data/menuRegistry';
+import { getScreenById, MENU_TREE, READY_SCREENS, WORK_ORDER_DEFINITION_SCREENS, MATERIAL_DEFINITION_SCREENS, MATERIAL_REPORT_SCREENS, resolveMenuLayout } from './data/menuRegistry';
 import ActionButton from './components/ActionButton';
 
 const SHORTCUTS_URL = 'https://localhost:7027/api/shortcuts';
 const STARTUP_URL = 'https://localhost:7027/api/userpreferences/startup-page';
 const FAVORITES_URL = 'https://localhost:7027/api/userpreferences/favorites';
 const APPEARANCE_URL = 'https://localhost:7027/api/userpreferences/appearance';
-const DEFAULT_APPEARANCE = { colorScheme: 'blue', theme: 'light', accentColor: '#2563EB', density: 'comfortable' };
+const DEFAULT_APPEARANCE = { colorScheme: 'blue', theme: 'light', accentColor: '#2563EB', density: 'comfortable', menuLayout: 'top' };
 
 const DEFAULT_SHORTCUT_MAP = {
     NEW_RECORD: 'Ctrl+A',
@@ -66,6 +65,9 @@ function App() {
     const [startupPage, setStartupPage] = useState('');
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
+    const [topMaterialMenuOpen, setTopMaterialMenuOpen] = useState(false);
+    const [topMaterialFlyout, setTopMaterialFlyout] = useState(null);
+    const menuLayout = resolveMenuLayout(appearance);
 
     const [expandedGroups, setExpandedGroups] = useState({ malzeme: true });
     const [expandedSubGroups, setExpandedSubGroups] = useState({ 'malzeme-tanimlar': true });
@@ -86,8 +88,8 @@ function App() {
     const handleOpenMovement = (mov) => {
         if (!mov) return;
         if (String(mov.documentNo || '').startsWith('TRF-')) {
-            setPendingEditTarget({ page: 'warehouse-transfer', documentNo: mov.documentNo });
-            setActivePage('warehouse-transfer');
+            setPendingEditTarget({ page: 'stock-movements', documentNo: mov.documentNo });
+            setActivePage('stock-movements');
         } else {
             setPendingEditTarget({ page: 'stock-movements', movementId: mov.id });
             setActivePage('stock-movements');
@@ -244,6 +246,12 @@ function App() {
                 return;
             }
 
+            if (topMaterialMenuOpen && e.key === 'Escape') {
+                setTopMaterialMenuOpen(false);
+                setTopMaterialFlyout(null);
+                return;
+            }
+
             if (!isCapturingFavoriteKey) {
                 const tag = e.target?.tagName?.toUpperCase();
                 const isTypingInInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -266,7 +274,7 @@ function App() {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isShortcutModalOpen, capturingKey, isStartupModalOpen, isMenuOpen, isCapturingFavoriteKey, favorites]);
+    }, [isShortcutModalOpen, capturingKey, isStartupModalOpen, isMenuOpen, topMaterialMenuOpen, isCapturingFavoriteKey, favorites]);
 
     const openShortcutModal = () => {
         setShortcutError('');
@@ -353,6 +361,8 @@ function App() {
 
     const handleScreenClick = (screen) => {
         setIsMenuOpen(false);
+        setTopMaterialMenuOpen(false);
+        setTopMaterialFlyout(null);
         if (!canOpenScreen(screen.id)) return;
         if (screen.id === 'ai-assistant') {
             setIsAiPanelOpen(true);
@@ -473,7 +483,7 @@ function App() {
                         HYS <span style={{ fontSize: '12px', fontWeight: '400', color: '#94a3b8' }}>ERP</span>
                     </div>
 
-                    <button
+                    {menuLayout === 'side' && <button
                         type="button"
                         className="hys-menu-toggle"
                         onClick={() => setIsMenuOpen((prev) => !prev)}
@@ -498,7 +508,53 @@ function App() {
                         <span style={{ display: 'block', width: '100%', height: '2px', backgroundColor: '#ffffff', borderRadius: '2px' }} />
                         <span style={{ display: 'block', width: '100%', height: '2px', backgroundColor: '#ffffff', borderRadius: '2px' }} />
                         <span style={{ display: 'block', width: '100%', height: '2px', backgroundColor: '#ffffff', borderRadius: '2px' }} />
-                    </button>
+                    </button>}
+
+                    {menuLayout === 'top' && <nav className="hys-module-tabs" aria-label="Ana modüller" style={{ display: 'flex', alignItems: 'stretch', height: '56px', gap: '2px' }}>
+                        {[
+                            { key: 'malzeme', label: 'Malzeme Yönetimi', icon: '📦' },
+                            { key: 'demirbas', label: 'Varlık Yönetimi', icon: '🏷' },
+                            { key: 'finance', label: 'Finans Yönetimi', icon: '🏦' },
+                        ].map((tab) => {
+                            const isActiveModule = tab.key === 'malzeme' ? topMaterialMenuOpen : expandedGroups[tab.key] && isMenuOpen;
+                            return (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    onClick={() => {
+                                        setIsMenuOpen(false);
+                                        setTopMaterialFlyout(null);
+                                        if (tab.key === 'malzeme') {
+                                            setTopMaterialMenuOpen((open) => !open);
+                                        } else {
+                                            setTopMaterialMenuOpen(false);
+                                            setExpandedGroups((prev) => ({ ...prev, [tab.key]: true }));
+                                            setIsMenuOpen(true);
+                                        }
+                                    }}
+                                    style={{
+                                        height: '56px',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '7px',
+                                        padding: '0 12px',
+                                        border: 0,
+                                        borderBottom: isActiveModule ? '3px solid #60a5fa' : '3px solid transparent',
+                                        backgroundColor: isActiveModule ? '#1e293b' : 'transparent',
+                                        color: isActiveModule ? '#ffffff' : '#dbeafe',
+                                        fontSize: '13px',
+                                        fontWeight: isActiveModule ? '700' : '600',
+                                        cursor: 'pointer',
+                                        whiteSpace: 'nowrap',
+                                    }}
+                                >
+                                    <span aria-hidden="true">{tab.icon}</span>
+                                    <span>{tab.label}</span>
+                                    {tab.key === 'malzeme' && <span style={{ fontSize: '9px', marginLeft: '2px' }}>{topMaterialMenuOpen ? '▲' : '▼'}</span>}
+                                </button>
+                            );
+                        })}
+                    </nav>}
 
                     <button
                         type="button"
@@ -573,8 +629,93 @@ function App() {
                 </div>
             </header>
 
+            {menuLayout === 'top' && topMaterialMenuOpen && (
+                <>
+                    <div
+                        onClick={() => { setTopMaterialMenuOpen(false); setTopMaterialFlyout(null); }}
+                        style={{ position: 'fixed', inset: '56px 0 0 0', zIndex: 1490, backgroundColor: 'transparent' }}
+                    />
+                    <div
+                        role="menu"
+                        aria-label="Malzeme Yönetimi"
+                        style={{
+                            position: 'fixed',
+                            top: '56px',
+                            left: '180px',
+                            zIndex: 1495,
+                            width: '220px',
+                            padding: '6px',
+                            backgroundColor: '#fff',
+                            border: '1px solid #94a3b8',
+                            borderTop: 'none',
+                            boxShadow: '0 10px 24px rgba(15, 23, 42, 0.22)',
+                            borderRadius: '0 0 8px 8px',
+                        }}
+                    >
+                        {[
+                            { id: 'items', label: 'Malzeme Listesi', icon: '📋' },
+                            { id: 'stock-movements', label: 'Malzeme Hareket Listesi', icon: '📑' },
+                        ].filter((screen) => canOpenScreen(screen.id)).map((screen) => (
+                            <button
+                                key={screen.id}
+                                type="button"
+                                onClick={() => handleScreenClick(screen)}
+                                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '9px', padding: '9px 10px', border: 0, background: 'transparent', color: '#1e293b', borderRadius: '5px', cursor: 'pointer', textAlign: 'left', fontSize: '13px' }}
+                            >
+                                <span aria-hidden="true">{screen.icon}</span>
+                                <span>{screen.label}</span>
+                            </button>
+                        ))}
+                        {[
+                            { key: 'definitions', label: 'Tanımlar', icon: '📁', screens: MATERIAL_DEFINITION_SCREENS },
+                            { key: 'reports', label: 'Raporlar', icon: '📊', screens: MATERIAL_REPORT_SCREENS },
+                        ].filter((section) => section.screens.some((screen) => canOpenScreen(screen.id))).map((section) => (
+                            <button
+                                key={section.key}
+                                type="button"
+                                onMouseEnter={() => setTopMaterialFlyout(section.key)}
+                                onClick={() => setTopMaterialFlyout((current) => current === section.key ? null : section.key)}
+                                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '9px 10px', border: 0, background: topMaterialFlyout === section.key ? '#fde68a' : '#f8fafc', color: '#1e293b', borderRadius: '5px', cursor: 'pointer', textAlign: 'left', fontSize: '13px', fontWeight: '700', marginTop: '2px' }}
+                            >
+                                <span><span aria-hidden="true">{section.icon}</span> {section.label}</span>
+                                <span style={{ fontSize: '10px' }}>▶</span>
+                            </button>
+                        ))}
+                        {topMaterialFlyout && (
+                            <div
+                                style={{
+                                    position: 'fixed',
+                                    top: '56px',
+                                    left: '400px',
+                                    width: '260px',
+                                    padding: '8px',
+                                    backgroundColor: '#fff',
+                                    border: '1px solid #94a3b8',
+                                    boxShadow: '0 10px 24px rgba(15, 23, 42, 0.22)',
+                                    borderRadius: '0 8px 8px 8px',
+                                }}
+                            >
+                                {[
+                                    ...topMaterialFlyout === 'definitions' ? MATERIAL_DEFINITION_SCREENS : MATERIAL_REPORT_SCREENS,
+                                ].filter((screen) => canOpenScreen(screen.id)).map((screen) => (
+                                    <button
+                                        key={screen.id}
+                                        type="button"
+                                        onClick={() => handleScreenClick(screen)}
+                                        style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '8px 10px', border: 0, background: 'transparent', color: screen.ready ? '#1e293b' : '#64748b', borderRadius: '5px', cursor: 'pointer', textAlign: 'left', fontSize: '12px' }}
+                                    >
+                                        <span>{screen.label}</span>
+                                        {!screen.ready && <span style={{ fontSize: '9px', background: '#e2e8f0', padding: '2px 5px', borderRadius: '4px' }}>{screen.phase}</span>}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </>
+            )}
+
             {/* Sol Yan Açılır Ağaç Menü */}
-            {isMenuOpen && (
+            {menuLayout === 'side' && isMenuOpen && (
                 <>
                     <div
                         onClick={() => setIsMenuOpen(false)}
@@ -856,16 +997,7 @@ function App() {
                             shortcutMap={shortcutMap}
                             isShortcutModalOpen={modalBusy}
                             initialEditMovementId={pendingEditTarget?.page === 'stock-movements' ? pendingEditTarget.movementId : null}
-                            onClearPendingEdit={() => setPendingEditTarget(null)}
-                        />
-                    </ScreenFrame>
-                )}
-                {activePage === 'warehouse-transfer' && (
-                    <ScreenFrame>
-                        <WarehouseTransfersPage
-                            shortcutMap={shortcutMap}
-                            isShortcutModalOpen={modalBusy}
-                            initialEditDocNo={pendingEditTarget?.page === 'warehouse-transfer' ? pendingEditTarget.documentNo : null}
+                            initialEditDocumentNo={pendingEditTarget?.page === 'stock-movements' ? pendingEditTarget.documentNo : null}
                             onClearPendingEdit={() => setPendingEditTarget(null)}
                         />
                     </ScreenFrame>
@@ -898,7 +1030,7 @@ function App() {
                 {activePage === 'appearance-settings' && <ScreenFrame><AppearanceSettingsPage value={appearance} onChange={setAppearance} /></ScreenFrame>}
                 {activePage === 'audit-logs' && <ScreenFrame><AuditLogsPage /></ScreenFrame>}
                 {activePage &&
-                !['home', 'help', 'favorites', 'warehouses', 'items', 'stock-movements', 'warehouse-transfer', 'excel-import', 'integration-params', 'asset-cards', 'currents', 'current-definitions', 'custody', 'contracts', 'progress-billing', 'work-orders', 'finance-movements', 'ai-assistant', 'user-admin', 'permission-catalog', 'account-security', 'appearance-settings', 'audit-logs'].includes(activePage) &&
+                !['home', 'help', 'favorites', 'warehouses', 'items', 'stock-movements', 'excel-import', 'integration-params', 'asset-cards', 'currents', 'current-definitions', 'custody', 'contracts', 'progress-billing', 'work-orders', 'finance-movements', 'ai-assistant', 'user-admin', 'permission-catalog', 'account-security', 'appearance-settings', 'audit-logs'].includes(activePage) &&
                 !WORK_ORDER_DEFINITION_SCREENS.some((screen) => screen.id === activePage) && (
                         <div style={{ padding: '64px 32px', textAlign: 'center', color: '#475569' }}>
                             <h2 style={{ marginBottom: '8px' }}>{activeScreenObj?.label}</h2>

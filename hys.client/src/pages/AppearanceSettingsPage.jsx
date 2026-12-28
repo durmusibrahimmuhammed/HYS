@@ -73,6 +73,13 @@ export default function AppearanceSettingsPage({ value, onChange }) {
                             <option value="comfortable">Rahat aralık</option><option value="compact">Daha fazla satır göster</option>
                         </select>
                     </label>
+                    <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                        Menü düzeni
+                        <select value={draft.menuLayout || 'top'} onChange={(event) => updateDraft({ ...draft, menuLayout: event.target.value })} style={inputStyle}>
+                            <option value="top">Üst modül menüsü</option>
+                            <option value="side">Sol yan açılır menü</option>
+                        </select>
+                    </label>
                     <button type="submit" disabled={busy} style={{ justifySelf: 'start', padding: '10px 14px', border: 0, borderRadius: 6, background: draft.accentColor, color: '#fff', fontWeight: 650, cursor: busy ? 'wait' : 'pointer' }}>{busy ? 'Kaydediliyor…' : 'Görünümü kaydet'}</button>
                 </section>
 

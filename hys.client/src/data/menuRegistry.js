@@ -6,6 +6,28 @@ export const WORK_ORDER_DEFINITION_SCREENS = [
     { id: 'work-order-waiting-reasons', kind: 'waiting-reason', label: 'Bekleme Nedenleri', permission: 'work-orders.menu', ready: true, favorite: true },
 ];
 
+export const MATERIAL_DEFINITION_SCREENS = [
+    { id: 'warehouses', label: '01 Ambar Listesi', permission: 'warehouses.menu', ready: true, favorite: true, aliases: ['depo listesi', 'depo tanımları', 'ambar listesi', 'ambar tanımları', 'depolar', 'depo yönetimi'] },
+    { id: 'material-scopes', label: '03 Kapsam Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['kapsam listesi'] },
+    { id: 'material-groups', label: '04 Grup Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['grup listesi', 'malzeme grupları'] },
+    { id: 'material-special-codes', label: '06 ÖzelKod Tanımları', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['özel kod tanımları', 'özel kod'] },
+    { id: 'material-recipes', label: '07 Reçete Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['reçete listesi', 'malzeme reçeteleri'] },
+    { id: 'material-types', label: '08 Malzeme Türü Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['malzeme türleri', 'malzeme türü'] },
+    { id: 'material-units', label: '10 Birim Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['birim listesi', 'birimler'] },
+    { id: 'currency-units', label: '11 Para Birim Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['para birimleri', 'para birimi'] },
+    { id: 'material-unit-prices', label: '13 Malzeme Birim Fiyat Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['malzeme birim fiyat', 'birim fiyat listesi'] },
+];
+
+export const MATERIAL_REPORT_SCREENS = [
+    { id: 'material-reports', label: 'Malzeme Raporları', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['malzeme raporu', 'malzeme raporları'] },
+];
+
+export const INVENTORY_OPERATION_TYPE_OPTIONS = [
+    { key: 'stock-in', value: 1, label: '+ Stok Girişi' },
+    { key: 'stock-out', value: 2, label: '- Stok Çıkışı' },
+    { key: 'warehouse-transfer', value: 'warehouse-transfer', label: 'Depo Transferi' },
+];
+
 export const HOME_SCREEN = {
     id: 'home',
     label: 'Ana Sayfa',
@@ -19,16 +41,19 @@ export const MENU_TREE = [
         label: 'Malzeme Yönetimi',
         icon: '📦',
         children: [
-            { id: 'items', label: 'Malzeme Kartları', icon: '📋', permission: 'items.menu', ready: true, favorite: true, aliases: ['malzeme listesi', 'malzemeler', 'stok kartları'] },
-            { id: 'stock-movements', label: 'Stok Hareketleri', icon: '🔄', permission: 'stock-movements.menu', ready: true, favorite: true, aliases: ['hareket fişleri'] },
-            { id: 'warehouse-transfer', label: 'Depo Transfer', icon: '🚚', permission: 'warehouse-transfers.menu', ready: true, favorite: true, aliases: ['depo transferi', 'transfer listesi'] },
+            { id: 'items', label: 'Malzeme Listesi', icon: '📋', permission: 'items.menu', ready: true, favorite: true, aliases: ['malzeme kartları', 'malzemeler', 'stok kartları'] },
+            { id: 'stock-movements', label: 'Malzeme Hareket Listesi', icon: '🔄', permission: 'stock-movements.menu', ready: true, favorite: true, aliases: ['stok hareketleri', 'hareket fişleri'] },
             {
                 key: 'malzeme-tanimlar',
                 label: 'Tanımlar',
                 icon: '📁',
-                screens: [
-                    { id: 'warehouses', label: 'Depo Tanımları', ready: true, favorite: true, permission: 'warehouses.menu', aliases: ['depolar', 'depo yönetimi'] },
-                ],
+                screens: MATERIAL_DEFINITION_SCREENS.map((screen) => ({ ...screen, favorite: screen.ready ? true : false })),
+            },
+            {
+                key: 'malzeme-raporlar',
+                label: 'Raporlar',
+                icon: '📊',
+                screens: MATERIAL_REPORT_SCREENS,
             },
         ],
     },
@@ -151,6 +176,9 @@ export const getMenuScreens = (menuTree = MENU_TREE) => [
 export const getScreenById = (screenId, menuTree = MENU_TREE) => (
     getMenuScreens(menuTree).find((screen) => screen.id === screenId) || null
 );
+
+export const resolveMenuLayout = (appearance) =>
+    appearance?.menuLayout === 'side' ? 'side' : 'top';
 
 export const READY_SCREENS = getMenuScreens()
     .filter((screen) => screen.favorite)

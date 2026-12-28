@@ -11,8 +11,10 @@ import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
 import useTableGrouping from '../hooks/useTableGrouping';
 import ActionButton from '../components/ActionButton';
+import { INVENTORY_OPERATION_TYPE_OPTIONS } from '../data/menuRegistry';
 
 const MOVEMENTS_URL = 'https://localhost:7027/api/itemmovements';
+const TRANSFER_POST_URL = 'https://localhost:7027/api/itemmovements/transfer';
 const BALANCES_URL = 'https://localhost:7027/api/itemmovements/balances';
 const WAREHOUSES_URL = 'https://localhost:7027/api/warehouses';
 const ITEMS_URL = 'https://localhost:7027/api/items';
@@ -94,7 +96,7 @@ const BALANCE_COLUMNS = [
 const MOVEMENT_COLUMN_KEYS = MOVEMENT_COLUMNS.map((column) => column.key);
 const BALANCE_COLUMN_KEYS = BALANCE_COLUMNS.map((column) => column.key);
 
-function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMovementId, onClearPendingEdit }) {
+function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMovementId, initialEditDocumentNo, onClearPendingEdit }) {
     const [viewMode, setViewMode] = useState('movements');
     const [movements, setMovements] = useState([]);
     const [balances, setBalances] = useState([]);
@@ -138,8 +140,10 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [editingDocNo, setEditingDocNo] = useState(null);
     const [formData, setFormData] = useState({
         documentNo: '', movementDate: todayStr(), movementType: 1,
+        operationType: 'stock-in', fromWarehouseId: '', toWarehouseId: '',
         warehouseId: '', itemId: '', quantity: '', unitPrice: 0,
         description: '', sourceType: 1, externalReferenceId: '',
     });
@@ -168,8 +172,10 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
             return;
         }
         setEditingId(null);
+        setEditingDocNo(null);
         setFormData({
             documentNo: '', movementDate: todayStr(), movementType: 1,
+            operationType: 'stock-in', fromWarehouseId: activeWarehousesRef.current[0].id, toWarehouseId: activeWarehousesRef.current[1].id,
             warehouseId: activeWarehousesRef.current[0].id, itemId: activeItemsRef.current[0].id,
             quantity: '', unitPrice: 0, description: '', sourceType: 1, externalReferenceId: '',
         });
@@ -180,11 +186,38 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
         if (!mov || !hasPermission('stock-movements.update')) return;
         setError('');
         setModalError('');
+        if (String(mov.documentNo || '').startsWith('TRF-')) {
+            const transferOut = movements.find((item) => item.documentNo === mov.documentNo && item.movementType === 2);
+            const transferIn = movements.find((item) => item.documentNo === mov.documentNo && item.movementType === 1);
+            setEditingId(null);
+            setEditingDocNo(mov.documentNo);
+            setFormData({
+                documentNo: mov.documentNo || '',
+                movementDate: String(mov.movementDate || '').slice(0, 10) || todayStr(),
+                movementType: 2,
+                operationType: 'warehouse-transfer',
+                fromWarehouseId: transferOut?.warehouseId || mov.warehouseId,
+                toWarehouseId: transferIn?.warehouseId || '',
+                warehouseId: transferOut?.warehouseId || mov.warehouseId,
+                itemId: mov.itemId,
+                quantity: mov.quantity,
+                unitPrice: mov.unitPrice ?? 0,
+                description: mov.description || '',
+                sourceType: mov.sourceType || 1,
+                externalReferenceId: mov.externalReferenceId || '',
+            });
+            setIsModalOpen(true);
+            return;
+        }
         setEditingId(mov.id);
+        setEditingDocNo(null);
         setFormData({
             documentNo: mov.documentNo || '',
             movementDate: String(mov.movementDate || '').slice(0, 10) || todayStr(),
             movementType: mov.movementType || 1,
+            operationType: mov.movementType === 2 ? 'stock-out' : 'stock-in',
+            fromWarehouseId: '',
+            toWarehouseId: '',
             warehouseId: mov.warehouseId,
             itemId: mov.itemId,
             quantity: mov.quantity,
@@ -282,6 +315,15 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
             setItems(itData);
             if (initialEditMovementId) {
                 const target = movData.find((m) => m.id === initialEditMovementId);
+                if (target) {
+                    setViewMode('movements');
+                    setSelectedId(target.id);
+                    openEditModal(target);
+                    onClearPendingEdit?.();
+                }
+            }
+            if (initialEditDocumentNo) {
+                const target = movData.find((m) => m.documentNo === initialEditDocumentNo);
                 if (target) {
                     setViewMode('movements');
                     setSelectedId(target.id);
@@ -388,6 +430,38 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
     const handleSave = async (e) => {
         e.preventDefault();
         setModalError('');
+
+        if (formData.operationType === 'warehouse-transfer') {
+            const payload = {
+                documentNo: formData.documentNo.trim() || null,
+                movementDate: new Date(formData.movementDate).toISOString(),
+                fromWarehouseId: Number(formData.fromWarehouseId),
+                toWarehouseId: Number(formData.toWarehouseId),
+                itemId: Number(formData.itemId),
+                quantity: Number(formData.quantity),
+                unitPrice: Number(formData.unitPrice) || 0,
+                description: formData.description.trim() || null,
+                sourceType: Number(formData.sourceType),
+                externalReferenceId: formData.externalReferenceId.trim() || null,
+            };
+            try {
+                const url = editingDocNo ? `${TRANSFER_POST_URL}/${encodeURIComponent(editingDocNo)}` : TRANSFER_POST_URL;
+                const response = await apiFetch(url, {
+                    method: editingDocNo ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                if (!response.ok) {
+                    const msg = await response.text();
+                    throw new Error(msg || 'Depo transferi kaydedilemedi.');
+                }
+                setIsModalOpen(false);
+                await fetchAll();
+            } catch (err) {
+                setModalError(err.message);
+            }
+            return;
+        }
 
         const payload = {
             documentNo: formData.documentNo.trim(),
@@ -715,9 +789,23 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                                 <div>
                                     <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>İşlem Türü *</label>
-                                    <select autoFocus value={formData.movementType} onChange={(e) => setFormData({ ...formData, movementType: Number(e.target.value) })} style={inputStyle}>
-                                        <option value={1}>+ Stok Girişi</option>
-                                        <option value={2}>- Stok Çıkışı</option>
+                                    <select
+                                        autoFocus
+                                        value={formData.operationType || (formData.movementType === 2 ? 'stock-out' : 'stock-in')}
+                                        onChange={(e) => {
+                                            const option = INVENTORY_OPERATION_TYPE_OPTIONS.find((item) => item.key === e.target.value);
+                                            if (!option) return;
+                                            setFormData({
+                                                ...formData,
+                                                operationType: option.key,
+                                                movementType: typeof option.value === 'number' ? option.value : formData.movementType,
+                                            });
+                                        }}
+                                        style={inputStyle}
+                                    >
+                                        {INVENTORY_OPERATION_TYPE_OPTIONS.map((option) => (
+                                            <option key={option.key} value={option.key}>{option.label}</option>
+                                        ))}
                                     </select>
                                 </div>
                                 <div>
@@ -726,15 +814,39 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                                 </div>
                             </div>
 
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                                <div>
-                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Depo *</label>
-                                    <select value={formData.warehouseId} onChange={(e) => setFormData({ ...formData, warehouseId: e.target.value })} required style={inputStyle}>
-                                        {activeWarehouses.map((w) => (
-                                            <option key={w.id} value={w.id}>{w.code} - {w.name}</option>
-                                        ))}
-                                    </select>
+                            {formData.operationType === 'warehouse-transfer' ? (
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Kaynak Depo (Çıkış) *</label>
+                                        <select value={formData.fromWarehouseId} onChange={(e) => setFormData({ ...formData, fromWarehouseId: e.target.value })} required style={inputStyle}>
+                                            {activeWarehouses.map((w) => (
+                                                <option key={w.id} value={w.id}>{w.code} - {w.name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Hedef Depo (Giriş) *</label>
+                                        <select value={formData.toWarehouseId} onChange={(e) => setFormData({ ...formData, toWarehouseId: e.target.value })} required style={inputStyle}>
+                                            {activeWarehouses.map((w) => (
+                                                <option key={w.id} value={w.id}>{w.code} - {w.name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
                                 </div>
+                            ) : (
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Depo *</label>
+                                        <select value={formData.warehouseId} onChange={(e) => setFormData({ ...formData, warehouseId: e.target.value })} required style={inputStyle}>
+                                            {activeWarehouses.map((w) => (
+                                                <option key={w.id} value={w.id}>{w.code} - {w.name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div />
+                                </div>
+                            )}
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                                 <div>
                                     <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Malzeme *</label>
                                     <select value={formData.itemId} onChange={(e) => setFormData({ ...formData, itemId: e.target.value })} required style={inputStyle}>
@@ -746,8 +858,9 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                             </div>
 
                             <div style={{ padding: '8px 12px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '6px', fontSize: '13px', color: '#0369a1' }}>
-                                Seçili Depodaki Mevcut Stok:{' '}
-                                <strong>{selectedBalanceInfo ? selectedBalanceInfo.currentStock : 0} {selectedItemObj?.unit || ''}</strong>
+                                {formData.operationType === 'warehouse-transfer'
+                                    ? <>Kaynak Depodaki Mevcut Stok:{' '}<strong>{balances.find((b) => b.warehouseId === Number(formData.fromWarehouseId) && b.itemId === Number(formData.itemId))?.currentStock || 0} {selectedItemObj?.unit || ''}</strong></>
+                                    : <>Seçili Depodaki Mevcut Stok:{' '}<strong>{selectedBalanceInfo ? selectedBalanceInfo.currentStock : 0} {selectedItemObj?.unit || ''}</strong></>}
                             </div>
 
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>

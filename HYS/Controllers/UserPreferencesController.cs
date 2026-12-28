@@ -43,10 +43,12 @@ namespace HYS.Controllers
             var allowedSchemes = new[] { "blue", "teal", "green", "violet", "amber", "custom" };
             var allowedThemes = new[] { "light", "dark", "system" };
             var allowedDensities = new[] { "comfortable", "compact" };
+            var allowedMenuLayouts = new[] { "top", "side" };
             var accentColor = request.AccentColor ?? string.Empty;
             if (!allowedSchemes.Contains(request.ColorScheme, StringComparer.OrdinalIgnoreCase) ||
                 !allowedThemes.Contains(request.Theme, StringComparer.OrdinalIgnoreCase) ||
                 !allowedDensities.Contains(request.Density, StringComparer.OrdinalIgnoreCase) ||
+                !allowedMenuLayouts.Contains(request.MenuLayout, StringComparer.OrdinalIgnoreCase) ||
                 !Regex.IsMatch(accentColor, "^#[0-9a-fA-F]{6}$"))
                 return BadRequest(new { message = "Görünüm ayarlarından biri geçersiz." });
 
@@ -55,6 +57,7 @@ namespace HYS.Controllers
                 ColorScheme = request.ColorScheme.ToLowerInvariant(),
                 Theme = request.Theme.ToLowerInvariant(),
                 Density = request.Density.ToLowerInvariant(),
+                MenuLayout = request.MenuLayout.ToLowerInvariant(),
                 AccentColor = accentColor.ToUpperInvariant(),
             };
             var preference = await _context.UserPreferences
@@ -228,8 +231,8 @@ namespace HYS.Controllers
         public string? StartupPage { get; set; }
     }
 
-    public sealed record AppearancePreferencesDto(string ColorScheme, string Theme, string AccentColor, string Density)
+    public sealed record AppearancePreferencesDto(string ColorScheme, string Theme, string AccentColor, string Density, string MenuLayout = "top")
     {
-        public static AppearancePreferencesDto Default => new("blue", "light", "#2563EB", "comfortable");
+        public static AppearancePreferencesDto Default => new("blue", "light", "#2563EB", "comfortable", "top");
     }
 }
