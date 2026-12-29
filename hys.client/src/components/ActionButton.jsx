@@ -50,6 +50,7 @@ export default function ActionButton({
     ...props
 }) {
     const iconName = icon || action;
+    const label = typeof children === 'string' ? children : undefined;
 
     return (
         <button
@@ -58,6 +59,8 @@ export default function ActionButton({
             data-new-record={action === 'add' ? 'true' : undefined}
             data-popup-close={action === 'cancel' ? 'true' : undefined}
             {...props}
+            aria-label={props['aria-label'] || label}
+            title={props.title || label}
         >
             {iconName && ICON_PATHS[iconName] ? (
                 <svg
@@ -75,7 +78,7 @@ export default function ActionButton({
                     {ICON_PATHS[iconName]}
                 </svg>
             ) : null}
-            <span>{children}</span>
+            <span className="hys-action-button__label">{children}</span>
         </button>
     );
 }

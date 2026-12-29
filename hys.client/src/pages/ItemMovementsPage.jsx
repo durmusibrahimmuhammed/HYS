@@ -988,7 +988,7 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
             )}
 
             {isItemPickerOpen && (
-                <div className="hys-full-page-editor">
+                <div className="hys-full-page-editor hys-full-page-editor--topmost">
                     <section role="dialog" aria-modal="true" aria-labelledby="movement-item-picker-title" style={{ width: 'min(760px, 96vw)', maxHeight: '88vh', overflow: 'auto', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '22px', boxShadow: '0 12px 32px rgba(15,23,42,0.25)', textAlign: 'left' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '14px' }}>
                             <div>

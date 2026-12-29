@@ -29,6 +29,15 @@
     flex: 0 0 16px;
 }
 
+.hys-action-button__label {
+    display: inline;
+    visibility: visible;
+    color: inherit;
+    opacity: 1;
+    font: inherit;
+    white-space: nowrap;
+}
+
 .hys-action-button--primary {
     background: var(--hys-accent);
     border-color: var(--hys-accent);
@@ -143,6 +152,9 @@
 .hys-page-view-tabs {
     display: inline-flex;
     align-items: flex-end;
+    margin-right: auto;
+    margin-left: 0;
+    justify-content: flex-start;
     gap: 2px;
     padding: 0 6px;
     border-bottom: 1px solid #cbd5e1;
@@ -343,6 +355,10 @@
     overflow: auto !important;
     padding: 0 !important;
     background: #fff !important;
+}
+
+.hys-full-page-editor--topmost {
+    z-index: 2100 !important;
 }
 
 .hys-full-page-editor > form,

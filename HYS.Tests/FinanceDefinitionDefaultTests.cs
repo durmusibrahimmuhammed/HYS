@@ -50,6 +50,41 @@ public sealed class FinanceDefinitionDefaultTests
     }
 
     [TestMethod]
+    public async Task SetDefaultEndpointReplacesPreviousDefault()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new AppDbContext(options);
+        await CreateSchemaAsync(db);
+        var controller = new FinanceDefinitionsController(db);
+
+        var first = await controller.Create(
+            new SaveFinanceDefinitionRequest("status", "OPEN", "Açık", null, null, null, true, false),
+            CancellationToken.None);
+        var firstDefinition = (FinanceDefinitionDto)((CreatedAtActionResult)first.Result!).Value!;
+
+        var second = await controller.Create(
+            new SaveFinanceDefinitionRequest("status", "CLOSED", "Kapalı", null, null, null, true, true),
+            CancellationToken.None);
+        Assert.IsInstanceOfType(second.Result, typeof(CreatedAtActionResult));
+
+        db.ChangeTracker.Clear();
+        var updated = await controller.SetDefault(
+            firstDefinition.Id,
+            new SetFinanceDefinitionDefaultRequest(true),
+            CancellationToken.None);
+        Assert.IsInstanceOfType(updated.Result, typeof(OkObjectResult));
+
+        var definitions = await db.FinanceDefinitions.AsNoTracking().ToListAsync();
+        Assert.IsTrue(definitions.Single(definition => definition.Id == firstDefinition.Id).IsDefault);
+        Assert.IsFalse(definitions.Single(definition => definition.Code == "CLOSED").IsDefault);
+    }
+
+    [TestMethod]
     public async Task OnlyStatusDefinitionsCanBeMarkedDefault()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

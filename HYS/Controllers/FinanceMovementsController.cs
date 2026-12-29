@@ -35,6 +35,7 @@ public sealed class FinanceMovementsController(AppDbContext db) : ControllerBase
             .AsNoTracking()
             .Where(definition => definition.IsActive)
             .OrderBy(definition => definition.Kind)
+            .ThenByDescending(definition => definition.Kind == FinanceDefinitionKinds.Status && definition.IsDefault)
             .ThenBy(definition => definition.Code)
             .ToListAsync(cancellationToken);
         var currents = await db.CurrentAccounts

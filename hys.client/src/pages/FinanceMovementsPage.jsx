@@ -21,7 +21,6 @@ const emptyFilters = {
   number: '', movementDate: '', movementTime: '', currentName: '', cashName: '',
   statusName: '', balanceUsd: '', balanceHas: '', isActive: '', description: '',
 };
-const DEFINITIONS_API_URL = 'https://localhost:7027/api/finance-definitions';
 const FINANCE_COLUMNS = [
   { key: 'number', label: 'Hareket No', value: (row) => row.number },
   { key: 'movementDate', label: 'Tarih / Saat', value: (row) => `${dateOnly(row.movementDate)} ${row.movementTime || ''}` },
@@ -36,6 +35,26 @@ const FINANCE_COLUMN_KEYS = FINANCE_COLUMNS.map((column) => column.key);
 const FINANCE_COLUMN_WIDTHS = {
   number: 190, movementDate: 150, currentName: 190, cashName: 150,
   statusName: 140, balanceUsd: 110, balanceHas: 110, isActive: 90,
+};
+const FINANCE_LINE_COLUMNS = [
+  { key: 'lineKind', label: 'Satır türü' },
+  { key: 'movementType', label: 'Hareket türü' },
+  { key: 'item', label: 'Malzeme / işçilik' },
+  { key: 'quantity', label: 'Miktar' },
+  { key: 'unit', label: 'Birim' },
+  { key: 'milyem', label: 'Milyem' },
+  { key: 'unitPrice', label: 'Birim fiyat' },
+  { key: 'stoneWeight', label: 'Taş ağırlığı' },
+  { key: 'currency', label: 'Döviz' },
+  { key: 'debit', label: 'Borç' },
+  { key: 'credit', label: 'Alacak' },
+  { key: 'actions', label: 'İşlemler' },
+];
+const FINANCE_LINE_COLUMN_KEYS = FINANCE_LINE_COLUMNS.map((column) => column.key);
+const FINANCE_LINE_COLUMN_WIDTHS = {
+  lineKind: 120, movementType: 150, item: 200, quantity: 100, unit: 90,
+  milyem: 100, unitPrice: 120, stoneWeight: 120, currency: 90,
+  debit: 110, credit: 110, actions: 190,
 };
 
 const today = () => {
@@ -87,6 +106,19 @@ const numberValue = (value) => (value === '' || value == null ? 0 : Number(value
 const amount = (value) => Number(value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dateOnly = (value) => (value ? String(value).slice(0, 10) : '');
 const localDateTime = (date, time) => (date ? `${date}T${time || '00:00'}` : null);
+const eventToCombo = (event) => {
+  const ignoredKeys = ['Control', 'Shift', 'Alt', 'Meta'];
+  if (ignoredKeys.includes(event.key)) return null;
+  const parts = [];
+  if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
+  if (event.altKey) parts.push('Alt');
+  if (event.shiftKey) parts.push('Shift');
+  let keyName = event.key;
+  if (keyName === ' ') keyName = 'Space';
+  else if (keyName.length === 1) keyName = keyName.toUpperCase();
+  parts.push(keyName);
+  return parts.join('+');
+};
 function lineKindChanges(lineKind) {
   const changes = { lineKind };
   if (lineKind === 'stock' || lineKind === 'stone-issue') {
@@ -150,7 +182,7 @@ function FormField({ label, children }) {
   return <label className="finance-field"><span>{label}</span>{children}</label>;
 }
 
-export default function FinanceMovementsPage() {
+export default function FinanceMovementsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'Ctrl+D', CLOSE_MODAL: 'Escape' } }) {
   const canCreate = hasPermission('finance.create');
   const canUpdate = hasPermission('finance.update');
   const canReadInventory = hasPermission('stock-movements.read');
@@ -164,6 +196,9 @@ export default function FinanceMovementsPage() {
   const [lineModalOpen, setLineModalOpen] = useState(false);
   const [lineDraft, setLineDraft] = useState(emptyLine);
   const [editingLineIndex, setEditingLineIndex] = useState(null);
+  const [selectedLineIndex, setSelectedLineIndex] = useState(null);
+  const [lineColumnWidths, setLineColumnWidths] = useTablePreferences('finance-movement-lines', FINANCE_LINE_COLUMN_WIDTHS);
+  const lineLayout = useColumnLayout('finance-movement-lines', FINANCE_LINE_COLUMN_KEYS);
   const [form, setForm] = useState(emptyMovement);
   const [filters, setFilters] = useState(emptyFilters);
   const [isFilterView, setIsFilterView] = useState(false);
@@ -174,8 +209,6 @@ export default function FinanceMovementsPage() {
   const [balance, setBalance] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [savingDefaultStatus, setSavingDefaultStatus] = useState(false);
-  const [defaultStatusChoice, setDefaultStatusChoice] = useState('');
   const [error, setError] = useState('');
 
   const loadData = useCallback(async () => {
@@ -193,7 +226,6 @@ export default function FinanceMovementsPage() {
       setError('');
       setRows(movementData);
       setLookups(lookupData);
-      setDefaultStatusChoice(getDefaultStatusDefinitionId(lookupData.definitions || []));
       setSelected((previous) => previous ? movementData.find((row) => row.id === previous.id) || null : null);
     } catch (loadError) {
       setError(errorText(loadError));
@@ -237,6 +269,7 @@ export default function FinanceMovementsPage() {
   const visibleFinanceColumns = orderedFinanceColumns.filter((column) => !financeLayout.hiddenColumns.includes(column.key));
   const totalFinanceColumnWidth = visibleFinanceColumns.reduce((total, column) => total + (columnWidths[column.key] ?? 120), 0);
   const groupedFinanceRows = hasPermission('finance.report') && financeGrouping.groupKeys.length > 0;
+  const hasActiveFinanceFilter = Object.entries(filters).some(([, value]) => String(value).trim().length > 0);
 
   const resizeFinanceColumn = (event, key) => {
     event.preventDefault();
@@ -259,6 +292,10 @@ export default function FinanceMovementsPage() {
   const documentTypeDefinitions = definitions.filter((item) => item.kind === 'document-type');
   const movementTypes = definitions.filter((item) => item.kind === 'movement-type');
   const currencies = definitions.filter((item) => item.kind === 'currency');
+  const orderedStatusDefinitions = [...statusDefinitions].sort((left, right) => {
+    if (Boolean(left.isDefault) !== Boolean(right.isDefault)) return left.isDefault ? -1 : 1;
+    return String(left.name).localeCompare(String(right.name), 'tr');
+  });
   const defaultStatusDefinitionId = getDefaultStatusDefinitionId(statusDefinitions);
 
   const openNew = () => {
@@ -305,42 +342,16 @@ export default function FinanceMovementsPage() {
     }
   };
 
-  const saveDefaultStatus = async () => {
-    const definition = defaultStatusChoice
-      ? statusDefinitions.find((item) => String(item.id) === defaultStatusChoice)
-      : statusDefinitions.find((item) => item.isDefault);
-    if (!definition) return;
-    const isDefault = Boolean(defaultStatusChoice);
-    setSavingDefaultStatus(true);
-    setError('');
-    try {
-      const response = await apiFetch(`${DEFINITIONS_API_URL}/${definition.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...definition, isDefault }),
-      });
-      const result = await readApiJson(response, 'Varsayılan finans durumu kaydedilemedi.');
-      if (!response.ok) throw new Error(result?.message || 'Varsayılan finans durumu kaydedilemedi.');
-      setLookups((current) => ({
-        ...current,
-        definitions: current.definitions.map((item) => item.kind === 'status'
-          ? { ...item, isDefault: item.id === result.id }
-          : item),
-      }));
-    } catch (saveError) {
-      setError(errorText(saveError));
-    } finally {
-      setSavingDefaultStatus(false);
-    }
+  const removeLine = (index) => {
+    updateForm('lines', form.lines.filter((_, lineIndex) => lineIndex !== index));
+    setSelectedLineIndex((current) => current === index ? null : current);
   };
 
-  const removeLine = (index) => updateForm('lines', form.lines.filter((_, lineIndex) => lineIndex !== index));
-
-  const openLineEditor = (index = null) => {
+  const openLineEditor = useCallback((index = null) => {
     setEditingLineIndex(index);
     setLineDraft(index === null ? emptyLine() : { ...form.lines[index] });
     setLineModalOpen(true);
-  };
+  }, [form.lines]);
   const updateLineDraft = (field, value) => setLineDraft((current) => {
     if (field === 'lineKind') return { ...current, ...lineKindChanges(value) };
     if (field === 'itemId') return withSelectedItemUnit(current, value, lookups?.items || []);
@@ -362,37 +373,113 @@ export default function FinanceMovementsPage() {
     setEditingLineIndex(null);
   };
 
-  const renderLineTable = () => (
-    <div className="finance-table-wrap finance-lines-table-wrap">
-      <table className="finance-table finance-lines-table">
-        <thead><tr>
-          <th>Satır türü</th><th>Hareket türü</th><th>Malzeme / işçilik</th><th>Miktar</th><th>Birim</th>
-          <th>Milyem</th><th>Birim fiyat</th><th>Taş ağırlığı</th><th>Döviz</th><th>Borç</th><th>Alacak</th><th></th>
-        </tr></thead>
-        <tbody>
-          {form.lines.length === 0 ? <tr><td colSpan="12">Hareket satırı eklenmedi.</td></tr> : form.lines.map((line, index) => {
-            const item = lookups?.items?.find((candidate) => String(candidate.id) === line.itemId);
-            const movementType = movementTypes.find((candidate) => String(candidate.id) === line.movementTypeDefinitionId);
-            const value = calculateLine(line);
-            const lineKindNames = { financial: 'Finans', stock: 'Stok', labor: 'İşçilik', 'stone-issue': 'Taş çıkışı' };
-            return <tr key={`line-${index}`}>
-              <td>{lineKindNames[line.lineKind] || line.lineKind}</td>
-              <td>{movementType?.name || '-'}</td>
-              <td>{item?.name || (line.inventoryDetailsRestricted ? 'Stok detayı kısıtlı' : '-')}</td>
-              <td>{amount(line.quantity)}</td><td>{line.unit}</td><td>{amount(line.milyem)}</td>
-              <td>{amount(line.unitPrice)}</td><td>{amount(line.stoneWeight)}</td><td>{line.currencyCode}</td>
-              <td>{amount(line.isCalculated && !line.isCredit ? value : line.debit)}</td>
-              <td>{amount(line.isCalculated && line.isCredit ? value : line.credit)}</td>
-              <td className="finance-line-actions">
-                <ActionButton action="edit" variant="secondary" disabled={line.inventoryDetailsRestricted || (line.affectsInventory && !canManageInventory)} onClick={() => openLineEditor(index)}>Düzenle</ActionButton>
-                <ActionButton action="delete" variant="danger" disabled={line.inventoryDetailsRestricted} onClick={() => removeLine(index)}>Kaldır</ActionButton>
-              </td>
-            </tr>;
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+  useEffect(() => {
+    if (!creating && !editing) return undefined;
+    const handleLineShortcut = (event) => {
+      if (lineModalOpen) return;
+      const pressed = eventToCombo(event);
+      if (pressed === String(shortcutMap.NEW_RECORD || 'Ctrl+A').trim()) {
+        event.preventDefault();
+        openLineEditor();
+      }
+      if (pressed === String(shortcutMap.EDIT_RECORD || 'Ctrl+D').trim() && selectedLineIndex !== null) {
+        event.preventDefault();
+        openLineEditor(selectedLineIndex);
+      }
+    };
+    window.addEventListener('keydown', handleLineShortcut);
+    return () => window.removeEventListener('keydown', handleLineShortcut);
+  }, [creating, editing, lineModalOpen, selectedLineIndex, shortcutMap.NEW_RECORD, shortcutMap.EDIT_RECORD, openLineEditor]);
+
+  const resizeLineColumn = (event, key) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startWidth = lineColumnWidths[key] ?? 120;
+    const handleMove = (moveEvent) => setLineColumnWidths((current) => ({
+      ...current,
+      [key]: Math.max(70, startWidth + moveEvent.clientX - startX),
+    }));
+    const handleUp = () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+    };
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+  };
+
+  const renderLineTable = () => {
+    const visibleLineColumns = lineLayout.visibleColumns
+      .map((key) => FINANCE_LINE_COLUMNS.find((column) => column.key === key))
+      .filter(Boolean);
+    const totalLineWidth = visibleLineColumns.reduce((total, column) => total + (lineColumnWidths[column.key] ?? 120), 0);
+
+    const lineValues = (line, index) => {
+      const item = lookups?.items?.find((candidate) => String(candidate.id) === line.itemId);
+      const movementType = movementTypes.find((candidate) => String(candidate.id) === line.movementTypeDefinitionId);
+      const value = calculateLine(line);
+      const lineKindNames = { financial: 'Finans', stock: 'Stok', labor: 'İşçilik', 'stone-issue': 'Taş çıkışı' };
+      return {
+        lineKind: lineKindNames[line.lineKind] || line.lineKind,
+        movementType: movementType?.name || '-',
+        item: item?.name || (line.inventoryDetailsRestricted ? 'Stok detayı kısıtlı' : '-'),
+        quantity: amount(line.quantity),
+        unit: line.unit,
+        milyem: amount(line.milyem),
+        unitPrice: amount(line.unitPrice),
+        stoneWeight: amount(line.stoneWeight),
+        currency: line.currencyCode,
+        debit: amount(line.isCalculated && !line.isCredit ? value : line.debit),
+        credit: amount(line.isCalculated && line.isCredit ? value : line.credit),
+        actions: (
+          <div className="finance-line-actions">
+            <ActionButton action="edit" variant="secondary" disabled={line.inventoryDetailsRestricted || (line.affectsInventory && !canManageInventory)} onClick={(event) => { event.stopPropagation(); openLineEditor(index); }}>Düzenle</ActionButton>
+            <ActionButton action="delete" variant="danger" disabled={line.inventoryDetailsRestricted} onClick={(event) => { event.stopPropagation(); removeLine(index); }}>Kaldır</ActionButton>
+          </div>
+        ),
+      };
+    };
+
+    return (
+      <div className="finance-table-wrap finance-lines-table-wrap">
+        <table className="finance-table finance-lines-table" style={{ width: `${Math.max(totalLineWidth, 1)}px`, minWidth: '100%', tableLayout: 'fixed' }}>
+          <colgroup>{visibleLineColumns.map((column) => <col key={column.key} style={{ width: `${lineColumnWidths[column.key] ?? 120}px` }} />)}</colgroup>
+          <thead><tr>
+            {visibleLineColumns.map((column) => (
+              <SortableTh
+                key={column.key}
+                label={column.label}
+                sortKey={column.key}
+                sortConfig={null}
+                onSort={() => {}}
+                onResizeStart={(event) => resizeLineColumn(event, column.key)}
+                onColumnDragStart={lineLayout.setDraggedColumn}
+                onColumnDrop={lineLayout.moveColumn}
+                style={{ width: `${lineColumnWidths[column.key] ?? 120}px` }}
+              />
+            ))}
+          </tr></thead>
+          <tbody>
+            {form.lines.length === 0 ? <tr><td colSpan={visibleLineColumns.length}>Hareket satırı eklenmedi.</td></tr> : form.lines.map((line, index) => {
+              const values = lineValues(line, index);
+              return (
+                <tr
+                  key={`line-${index}`}
+                  className={selectedLineIndex === index ? 'is-selected' : ''}
+                  onClick={() => setSelectedLineIndex(index)}
+                  onDoubleClick={() => openLineEditor(index)}
+                  title="Satırı düzenlemek için çift tıkla"
+                  style={{ cursor: 'pointer' }}
+                >
+                  {visibleLineColumns.map((column) => <td key={column.key}>{values[column.key]}</td>)}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
 
   const save = async (event) => {
     event.preventDefault();
@@ -472,7 +559,7 @@ export default function FinanceMovementsPage() {
           <option value="">Kasa seçin</option>{cashDefinitions.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
         </select></FormField>
         <FormField label="Durum"><select value={form.statusDefinitionId} onChange={(event) => updateForm('statusDefinitionId', event.target.value)}>
-          <option value="">Seçilmedi</option>{statusDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          <option value="">Seçilmedi</option>{orderedStatusDefinitions.map((item) => <option key={item.id} value={item.id}>{item.isDefault ? `★ ${item.name}` : item.name}</option>)}
         </select></FormField>
         <FormField label="Belge türü"><select value={form.documentTypeDefinitionId} onChange={(event) => updateForm('documentTypeDefinitionId', event.target.value)}>
           <option value="">Seçilmedi</option>{documentTypeDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -490,8 +577,19 @@ export default function FinanceMovementsPage() {
       </div>}
       {error && <div className="finance-error" role="alert">{error}</div>}
 
-          <div className="finance-lines-header"><h3>Hareket satırları</h3>
-              <ActionButton action="add" variant="secondary"  onClick={() => openLineEditor()}>Satır Ekle</ActionButton></div>
+          <div className="finance-lines-header">
+            <h3>Hareket satırları</h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <ActionButton action="add" variant="secondary" onClick={() => openLineEditor()}>Satır Ekle ({shortcutMap.NEW_RECORD || 'Ctrl+A'})</ActionButton>
+              <ColumnVisibilityMenu
+                columns={FINANCE_LINE_COLUMNS}
+                hiddenColumns={lineLayout.hiddenColumns}
+                setHiddenColumns={lineLayout.setHiddenColumns}
+                draggedColumn={lineLayout.draggedColumn}
+                setDraggedColumn={lineLayout.setDraggedColumn}
+              />
+            </div>
+          </div>
       {renderLineTable()}
       <footer className="finance-modal-footer">
         <ActionButton action="cancel" variant="secondary" onClick={closeEditor}>Vazgeç</ActionButton>
@@ -508,15 +606,31 @@ export default function FinanceMovementsPage() {
         onClear={() => setFilters({ ...emptyFilters })}
       >
         {[
+          ['Durum', [['statusName', 'Durum']]],
           ['Hareket bilgileri', [['number', 'Hareket No'], ['movementDate', 'Tarih'], ['movementTime', 'Saat'], ['description', 'Açıklama']]],
-          ['Cari ve kasa', [['currentName', 'Cari'], ['cashName', 'Kasa'], ['statusName', 'Durum']]],
-          ['Bakiye ve durum', [['balanceUsd', 'USD Bakiye'], ['balanceHas', 'HAS Bakiye'], ['isActive', 'Aktif']]],
+          ['Cari ve kasa', [['currentName', 'Cari'], ['cashName', 'Kasa']]],
+          ['Bakiye ve aktiflik', [['balanceUsd', 'USD Bakiye'], ['balanceHas', 'HAS Bakiye'], ['isActive', 'Aktif']]],
         ].map(([title, fields]) => (
           <PageFilterGroup title={title} key={title}>
             {fields.map(([key, label]) => (
               <label className="hys-page-filter-field" key={key}>
                 {label}
-                <input value={filters[key]} onChange={(event) => setFilters((current) => ({ ...current, [key]: event.target.value }))} />
+                {key === 'statusName' ? (
+                  <select value={filters.statusName} onChange={(event) => setFilters((current) => ({ ...current, statusName: event.target.value }))}>
+                    <option value="">Tümü</option>
+                    {orderedStatusDefinitions.map((item) => (
+                      <option key={item.id} value={item.name}>{item.isDefault ? `★ ${item.name}` : item.name}</option>
+                    ))}
+                  </select>
+                ) : key === 'isActive' ? (
+                  <select value={filters.isActive} onChange={(event) => setFilters((current) => ({ ...current, isActive: event.target.value }))}>
+                    <option value="">Tümü</option>
+                    <option value="Evet">Aktif</option>
+                    <option value="Hayır">Pasif</option>
+                  </select>
+                ) : (
+                  <input value={filters[key]} onChange={(event) => setFilters((current) => ({ ...current, [key]: event.target.value }))} />
+                )}
               </label>
             ))}
           </PageFilterGroup>
@@ -533,7 +647,6 @@ export default function FinanceMovementsPage() {
           <p>Finans kayıtları, döviz bakiyeleri ve yetkili stok bağlantıları</p>
         </div>
         <div className="finance-actions">
-          <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
           <ExcelExportButton
             data={visibleRows}
             columns={visibleFinanceColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))}
@@ -550,19 +663,15 @@ export default function FinanceMovementsPage() {
           />
         </div>
       </header>
-
-      {error && !creating && !editing && <div className="finance-error" role="alert">{error}</div>}
-      <div className="finance-toolbar">
-        <ActionButton action="refresh" variant="secondary" onClick={() => { setLoading(true); loadData(); }} disabled={loading}>Yenile</ActionButton>
-        {canUpdate && statusDefinitions.length > 0 && <div className="finance-default-status">
-          <label htmlFor="finance-default-status">Varsayılan durum</label>
-          <select id="finance-default-status" value={defaultStatusChoice} onChange={(event) => setDefaultStatusChoice(event.target.value)} disabled={savingDefaultStatus}>
-            <option value="">Seçilmedi</option>{statusDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-          <button type="button" onClick={saveDefaultStatus} disabled={savingDefaultStatus || (!defaultStatusChoice && !statusDefinitions.some((item) => item.isDefault))}>{defaultStatusChoice ? 'Kaydet' : 'Varsayılanı kaldır'}</button>
-        </div>}
+      <div style={{ margin: '12px 0 10px' }}>
+        <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
       </div>
 
+      {error && !creating && !editing && <div className="finance-error" role="alert">{error}</div>}
+      <div style={{ display: 'flex', gap: '12px', marginBottom: '10px', color: '#64748b', fontSize: '13px' }}>
+        <span>Filtrelenen: <strong>{visibleRows.length}</strong> / Toplam: <strong>{rows.length}</strong></span>
+        {hasActiveFinanceFilter && <span>Filtre aktif</span>}
+      </div>
       <div className="hys-table-actions" role="toolbar" aria-label="Finans hareketleri tablosu işlemleri">
         {canCreate && <ActionButton action="add" onClick={openNew} disabled={!lookups}>Yeni Hareket</ActionButton>}
         {canUpdate && <ActionButton
@@ -607,7 +716,13 @@ export default function FinanceMovementsPage() {
                 getGroupValue={(row, key) => FINANCE_COLUMNS.find((column) => column.key === key)?.value(row)}
                 colSpan={visibleFinanceColumns.length}
                 renderRow={(row) => (
-                  <tr key={row.id} className={selected?.id === row.id ? 'is-selected' : ''} onClick={() => setSelected(row)}>
+              <tr
+                key={row.id}
+                className={selected?.id === row.id ? 'is-selected' : ''}
+                onClick={() => setSelected(row)}
+                onDoubleClick={() => canUpdate && openEdit(row)}
+                title="Detay görmek için tek tıkla; düzenlemek için çift tıkla"
+              >
                     {visibleFinanceColumns.map((column) => (
                       <td key={column.key}>
                         {column.key === 'movementDate' ? `${dateOnly(row.movementDate)} ${row.movementTime || ''}`
@@ -633,7 +748,6 @@ export default function FinanceMovementsPage() {
         <section className="finance-detail">
           <div className="finance-detail-heading">
             <h2>{selected.number} — {selected.currentName}</h2>
-            {canUpdate && !selected.lines?.some((line) => line.inventoryDetailsRestricted) && <ActionButton action="edit" variant="edit" onClick={() => openEdit(selected)}>Düzenle</ActionButton>}
           </div>
           <p>{selected.description || 'Açıklama yok'} · {dateOnly(selected.movementDate)} {selected.movementTime}</p>
           {selected.lines?.some((line) => line.inventoryDetailsRestricted) && (
@@ -668,7 +782,7 @@ export default function FinanceMovementsPage() {
                 <option value="">Kasa seçin</option>{cashDefinitions.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
               </select></FormField>
               <FormField label="Durum"><select value={form.statusDefinitionId} onChange={(event) => updateForm('statusDefinitionId', event.target.value)}>
-                <option value="">Seçilmedi</option>{statusDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                <option value="">Seçilmedi</option>{orderedStatusDefinitions.map((item) => <option key={item.id} value={item.id}>{item.isDefault ? `★ ${item.name}` : item.name}</option>)}
               </select></FormField>
               <FormField label="Belge türü"><select value={form.documentTypeDefinitionId} onChange={(event) => updateForm('documentTypeDefinitionId', event.target.value)}>
                 <option value="">Seçilmedi</option>{documentTypeDefinitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -686,11 +800,23 @@ export default function FinanceMovementsPage() {
             </div>}
             {error && <div className="finance-error" role="alert">{error}</div>}
 
-                      <div className="finance-lines-header"><h3>Hareket satırları</h3><ActionButton action="add" variant="secondary" onClick={() => openLineEditor()}>Satır Ekle</ActionButton></div>
+                      <div className="finance-lines-header">
+                        <h3>Hareket satırları</h3>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <ActionButton action="add" variant="secondary" onClick={() => openLineEditor()}>Satır Ekle ({shortcutMap.NEW_RECORD || 'Ctrl+A'})</ActionButton>
+                          <ColumnVisibilityMenu
+                            columns={FINANCE_LINE_COLUMNS}
+                            hiddenColumns={lineLayout.hiddenColumns}
+                            setHiddenColumns={lineLayout.setHiddenColumns}
+                            draggedColumn={lineLayout.draggedColumn}
+                            setDraggedColumn={lineLayout.setDraggedColumn}
+                          />
+                        </div>
+                      </div>
             {renderLineTable()}
             <footer className="finance-modal-footer">
               <ActionButton action="cancel" variant="secondary" onClick={closeEditor}>Vazgeç</ActionButton>
-              <ActionButton action="save" type="submit" disabled={saving || Boolean(form.lines.some((line) => line.inventoryDetailsRestricted || (line.affectsInventory && !canManageInventory)))}>{saving ? 'Kaydediliyor...' : 'Kaydet'}</ActionButton>
+              <ActionButton action="save" variant="secondary" type="submit" disabled={saving || Boolean(form.lines.some((line) => line.inventoryDetailsRestricted || (line.affectsInventory && !canManageInventory)))}>{saving ? 'Kaydediliyor...' : 'Kaydet'}</ActionButton>
             </footer>
           </form>
         </div>

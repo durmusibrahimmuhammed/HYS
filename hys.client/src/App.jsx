@@ -21,8 +21,13 @@ import AccountSecurityPage from './pages/AccountSecurityPage';
 import AppearanceSettingsPage from './pages/AppearanceSettingsPage';
 import AuditLogsPage from './pages/AuditLogsPage';
 import WorkOrderDefinitionsPage from './pages/WorkOrderDefinitionsPage';
+import MaterialTypesPage from './pages/MaterialTypesPage';
+import MaterialScopesPage from './pages/MaterialScopesPage';
+import MaterialGroupsPage from './pages/MaterialGroupsPage';
+import MaterialSubgroupsPage from './pages/MaterialSubgroupsPage';
 import WorkOrdersPage from './pages/WorkOrdersPage';
 import FinanceMovementsPage from './pages/FinanceMovementsPage';
+import FinanceStatusDefinitionsPage from './pages/FinanceStatusDefinitionsPage';
 import { apiFetch, clearAccessToken, getAccessToken, readApiError } from './apiClient';
 import { setCurrentPermissions } from './auth/permissionAccess';
 import { getScreenById, MENU_TREE, READY_SCREENS, WORK_ORDER_DEFINITION_SCREENS, MATERIAL_DEFINITION_SCREENS, MATERIAL_REPORT_SCREENS, resolveMenuLayout } from './data/menuRegistry';
@@ -32,6 +37,8 @@ const SHORTCUTS_URL = 'https://localhost:7027/api/shortcuts';
 const STARTUP_URL = 'https://localhost:7027/api/userpreferences/startup-page';
 const FAVORITES_URL = 'https://localhost:7027/api/userpreferences/favorites';
 const APPEARANCE_URL = 'https://localhost:7027/api/userpreferences/appearance';
+const NAV_MENU_BACKDROP_Z_INDEX = 2290;
+const NAV_MENU_Z_INDEX = 2300;
 const DEFAULT_APPEARANCE = { colorScheme: 'blue', theme: 'light', accentColor: '#2563EB', density: 'comfortable', menuLayout: 'top' };
 
 const DEFAULT_SHORTCUT_MAP = {
@@ -733,7 +740,7 @@ function App() {
                 <>
                     <div
                         onClick={() => { setTopMaterialMenuOpen(false); setTopMaterialFlyout(null); }}
-                        style={{ position: 'fixed', inset: '56px 0 0 0', zIndex: 1490, backgroundColor: 'transparent' }}
+                        style={{ position: 'fixed', inset: '56px 0 0 0', zIndex: NAV_MENU_BACKDROP_Z_INDEX, backgroundColor: 'transparent' }}
                     />
                     <div
                         role="menu"
@@ -742,7 +749,7 @@ function App() {
                             position: 'fixed',
                             top: '56px',
                             left: '180px',
-                            zIndex: 1495,
+                            zIndex: NAV_MENU_Z_INDEX,
                             width: '220px',
                             padding: '6px',
                             backgroundColor: '#fff',
@@ -819,7 +826,7 @@ function App() {
                 <>
                     <div
                         onClick={() => { setTopModuleMenuOpen(null); setTopModuleSubOpen(null); }}
-                        style={{ position: 'fixed', inset: '56px 0 0 0', zIndex: 1490, backgroundColor: 'transparent' }}
+                        style={{ position: 'fixed', inset: '56px 0 0 0', zIndex: NAV_MENU_BACKDROP_Z_INDEX, backgroundColor: 'transparent' }}
                     />
                     <div
                         role="menu"
@@ -828,7 +835,7 @@ function App() {
                             position: 'fixed',
                             top: '56px',
                             left: `${Math.max(8, topModuleLeft)}px`,
-                            zIndex: 1495,
+                            zIndex: NAV_MENU_Z_INDEX,
                             width: '280px',
                             maxHeight: 'calc(100vh - 76px)',
                             overflowY: 'auto',
@@ -937,7 +944,7 @@ function App() {
                 <>
                     <div
                         onClick={() => setIsMenuOpen(false)}
-                        style={{ position: 'fixed', top: '56px', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15, 23, 42, 0.35)', zIndex: 1550 }}
+                        style={{ position: 'fixed', top: '56px', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15, 23, 42, 0.35)', zIndex: NAV_MENU_BACKDROP_Z_INDEX }}
                     />
 
                     <aside
@@ -955,7 +962,7 @@ function App() {
                             boxShadow: '4px 0 24px rgba(0,0,0,0.3)',
                             overflowY: 'auto',
                             padding: '12px',
-                            zIndex: 1600,
+                            zIndex: NAV_MENU_Z_INDEX,
                             textAlign: 'left',
                         }}
                     >
@@ -1202,6 +1209,18 @@ function App() {
                 {activePage === 'warehouses' && (
                     <ScreenFrame><WarehousesPage shortcutMap={shortcutMap} isShortcutModalOpen={modalBusy} /></ScreenFrame>
                 )}
+                {activePage === 'material-types' && (
+                    <ScreenFrame><MaterialTypesPage shortcutMap={shortcutMap} isShortcutModalOpen={modalBusy} /></ScreenFrame>
+                )}
+                {activePage === 'material-scopes' && (
+                    <ScreenFrame><MaterialScopesPage shortcutMap={shortcutMap} isShortcutModalOpen={modalBusy} /></ScreenFrame>
+                )}
+                {activePage === 'material-groups' && (
+                    <ScreenFrame><MaterialGroupsPage shortcutMap={shortcutMap} isShortcutModalOpen={modalBusy} /></ScreenFrame>
+                )}
+                {activePage === 'material-subgroups' && (
+                    <ScreenFrame><MaterialSubgroupsPage shortcutMap={shortcutMap} isShortcutModalOpen={modalBusy} /></ScreenFrame>
+                )}
                 {activePage === 'items' && (
                     <ItemsPage
                         shortcutMap={shortcutMap}
@@ -1231,7 +1250,8 @@ function App() {
                 {activePage === 'contracts' && <ScreenFrame><SalesContractsPage /></ScreenFrame>}
                 {activePage === 'progress-billing' && <ScreenFrame><ProgressBillingsPage /></ScreenFrame>}
                 {activePage === 'work-orders' && <ScreenFrame><WorkOrdersPage /></ScreenFrame>}
-                {activePage === 'finance-movements' && <ScreenFrame><FinanceMovementsPage /></ScreenFrame>}
+                {activePage === 'finance-movements' && <ScreenFrame><FinanceMovementsPage shortcutMap={shortcutMap} /></ScreenFrame>}
+                {activePage === 'finance-status-definitions' && <ScreenFrame><FinanceStatusDefinitionsPage shortcutMap={shortcutMap} /></ScreenFrame>}
                 {WORK_ORDER_DEFINITION_SCREENS.map((screen) => activePage === screen.id && (
                     <ScreenFrame key={screen.id}>
                         <WorkOrderDefinitionsPage
@@ -1248,7 +1268,7 @@ function App() {
                 {activePage === 'appearance-settings' && <ScreenFrame><AppearanceSettingsPage value={appearance} onChange={setAppearance} /></ScreenFrame>}
                 {activePage === 'audit-logs' && <ScreenFrame><AuditLogsPage /></ScreenFrame>}
                 {activePage &&
-                !['home', 'help', 'favorites', 'warehouses', 'items', 'stock-movements', 'excel-import', 'integration-params', 'asset-cards', 'currents', 'current-definitions', 'custody', 'contracts', 'progress-billing', 'work-orders', 'finance-movements', 'ai-assistant', 'user-admin', 'permission-catalog', 'account-security', 'appearance-settings', 'audit-logs'].includes(activePage) &&
+                !['home', 'help', 'favorites', 'warehouses', 'material-types', 'material-scopes', 'material-groups', 'material-subgroups', 'items', 'stock-movements', 'excel-import', 'integration-params', 'asset-cards', 'currents', 'current-definitions', 'custody', 'contracts', 'progress-billing', 'work-orders', 'finance-movements', 'finance-status-definitions', 'ai-assistant', 'user-admin', 'permission-catalog', 'account-security', 'appearance-settings', 'audit-logs'].includes(activePage) &&
                 !WORK_ORDER_DEFINITION_SCREENS.some((screen) => screen.id === activePage) && (
                         <div style={{ padding: '64px 32px', textAlign: 'center', color: '#475569' }}>
                             <h2 style={{ marginBottom: '8px' }}>{activeScreenObj?.label}</h2>

@@ -37,6 +37,21 @@ public static class FinanceDevelopmentSeeder
         foreach (var (kind, code, name) in Definitions)
             await AddDefinitionIfMissingAsync(db, kind, code, name, null, cancellationToken);
 
+        var defaultStatus = await db.FinanceDefinitions.FirstOrDefaultAsync(
+            definition => definition.Kind == FinanceDefinitionKinds.Status && definition.Code == "OPEN",
+            cancellationToken);
+        if (defaultStatus is not null)
+        {
+            var existingDefault = await db.FinanceDefinitions.Where(
+                    definition => definition.Kind == FinanceDefinitionKinds.Status &&
+                        definition.IsDefault &&
+                        definition.Id != defaultStatus.Id)
+                .ToListAsync(cancellationToken);
+            foreach (var definition in existingDefault)
+                definition.IsDefault = false;
+            defaultStatus.IsDefault = true;
+        }
+
         foreach (var (code, name) in new[]
         {
             ("TRY", "Türk Lirası"),

@@ -85,6 +85,29 @@ public sealed class FinanceDefinitionsController(AppDbContext db) : ControllerBa
         return Ok(ToDto(definition));
     }
 
+    [HttpPut("{id:int}/default")]
+    public async Task<ActionResult<FinanceDefinitionDto>> SetDefault(
+        int id,
+        [FromBody] SetFinanceDefinitionDefaultRequest request,
+        CancellationToken cancellationToken)
+    {
+        var definition = await db.FinanceDefinitions.FindAsync([id], cancellationToken);
+        if (definition is null) return NotFound("Finans tanımı bulunamadı.");
+        if (definition.Kind != FinanceDefinitionKinds.Status)
+            return BadRequest("Varsayılan olarak yalnızca finans durumu işaretlenebilir.");
+        if (request.IsDefault && !definition.IsActive)
+            return BadRequest("Kullanım dışı finans durumu varsayılan olarak işaretlenemez.");
+
+        await using var transaction = request.IsDefault
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        await ClearDefaultStatusAsync(definition.Kind, request.IsDefault, id, cancellationToken);
+        definition.IsDefault = request.IsDefault;
+        await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return Ok(ToDto(definition));
+    }
+
     private async Task<(string? Kind, string? Code, string? Name, string? Error)> ValidateAsync(
         SaveFinanceDefinitionRequest request,
         CancellationToken cancellationToken)
@@ -147,14 +170,16 @@ public sealed class FinanceDefinitionsController(AppDbContext db) : ControllerBa
 }
 
 public sealed record SaveFinanceDefinitionRequest(
-    [property: Required, MaxLength(40)] string? Kind,
-    [property: Required, MaxLength(40)] string? Code,
-    [property: Required, MaxLength(150)] string? Name,
-    [property: MaxLength(3)] string? CurrencyCode,
+    [param: Required, MaxLength(40)] string? Kind,
+    [param: Required, MaxLength(40)] string? Code,
+    [param: Required, MaxLength(150)] string? Name,
+    [param: MaxLength(3)] string? CurrencyCode,
     int? WarehouseId,
     ItemMovementType? InventoryDirection,
     bool IsActive,
     bool IsDefault);
+
+public sealed record SetFinanceDefinitionDefaultRequest(bool IsDefault);
 
 public sealed record FinanceDefinitionDto(
     int Id,

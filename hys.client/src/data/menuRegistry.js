@@ -8,11 +8,12 @@ export const WORK_ORDER_DEFINITION_SCREENS = [
 
 export const MATERIAL_DEFINITION_SCREENS = [
     { id: 'warehouses', label: '01 Ambar Listesi', permission: 'warehouses.menu', ready: true, favorite: true, aliases: ['depo listesi', 'depo tanımları', 'ambar listesi', 'ambar tanımları', 'depolar', 'depo yönetimi'] },
-    { id: 'material-scopes', label: '03 Kapsam Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['kapsam listesi'] },
-    { id: 'material-groups', label: '04 Grup Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['grup listesi', 'malzeme grupları'] },
+    { id: 'material-scopes', label: '03 Kapsam Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['kapsam listesi', 'kapsam tanımları'] },
+    { id: 'material-groups', label: '04 Grup Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['grup listesi', 'malzeme grupları', 'malzeme grup tanımları'] },
+    { id: 'material-subgroups', label: '05 Alt Grup Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['alt grup listesi', 'alt gruplar', 'malzeme alt grupları'] },
     { id: 'material-special-codes', label: '06 ÖzelKod Tanımları', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['özel kod tanımları', 'özel kod'] },
     { id: 'material-recipes', label: '07 Reçete Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['reçete listesi', 'malzeme reçeteleri'] },
-    { id: 'material-types', label: '08 Malzeme Türü Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['malzeme türleri', 'malzeme türü'] },
+    { id: 'material-types', label: '08 Malzeme Türü Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['malzeme türleri', 'malzeme türü'] },
     { id: 'material-units', label: '10 Birim Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['birim listesi', 'birimler'] },
     { id: 'currency-units', label: '11 Para Birim Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['para birimleri', 'para birimi'] },
     { id: 'material-unit-prices', label: '13 Malzeme Birim Fiyat Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['malzeme birim fiyat', 'birim fiyat listesi'] },
@@ -143,6 +144,7 @@ export const MENU_TREE = [
                 label: 'Tanımlar',
                 icon: '📁',
                 screens: [
+                    { id: 'finance-status-definitions', label: 'Finans Durumları', ready: true, favorite: true, permission: 'finance.menu', aliases: ['finans durumları', 'finans durum tanımları', 'durum tanımları'] },
                     { id: 'integration-params', label: 'ERP / API Bağlantı Tanımları', ready: true, favorite: true, permission: 'integrations.menu', aliases: ['dış bağlantı tanımları', 'erp bağlantıları', 'api bağlantıları'] },
                     { id: 'shortcuts', label: '⌨ Kısayol Ayarları', ready: true, favorite: false, permission: 'settings.read', aliases: ['klavye kısayolları'] },
                     { id: 'startup-setting', label: '🚀 Açılış Sayfası Ayarı', ready: true, favorite: false, permission: 'settings.read', aliases: ['başlangıç sayfası'] },

@@ -26,6 +26,7 @@ test('Malzeme menu exposes the screenshot navigation labels', () => {
         '01 Ambar Listesi',
         '03 Kapsam Listesi',
         '04 Grup Listesi',
+        '05 Alt Grup Listesi',
         '06 ÖzelKod Tanımları',
         '07 Reçete Listesi',
         '08 Malzeme Türü Listesi',
@@ -49,7 +50,7 @@ test('Menu layout preference resolves top and side modes', () => {
     assert.equal(resolveMenuLayout(null), 'top');
 });
 
-test('Malzeme report navigation is present and only the Ambar screen is data-backed', () => {
+test('Malzeme definitions expose the implemented Ambar, Kapsam, Grup, and Malzeme Türü screens', () => {
     const malzeme = MENU_TREE.find((group) => group.key === 'malzeme');
     const reports = malzeme.children.find((child) => child.key === 'malzeme-raporlar');
 
@@ -58,7 +59,15 @@ test('Malzeme report navigation is present and only the Ambar screen is data-bac
 
     const warehouse = MATERIAL_DEFINITION_SCREENS.find((screen) => screen.id === 'warehouses');
     assert.equal(warehouse.ready, true);
-    assert.equal(MATERIAL_DEFINITION_SCREENS.filter((screen) => screen.ready).length, 1);
+    const materialTypes = MATERIAL_DEFINITION_SCREENS.find((screen) => screen.id === 'material-types');
+    assert.equal(materialTypes.ready, true);
+    const materialScopes = MATERIAL_DEFINITION_SCREENS.find((screen) => screen.id === 'material-scopes');
+    assert.equal(materialScopes.ready, true);
+    const materialGroups = MATERIAL_DEFINITION_SCREENS.find((screen) => screen.id === 'material-groups');
+    assert.equal(materialGroups.ready, true);
+    const materialSubgroups = MATERIAL_DEFINITION_SCREENS.find((screen) => screen.id === 'material-subgroups');
+    assert.equal(materialSubgroups.ready, true);
+    assert.equal(MATERIAL_DEFINITION_SCREENS.filter((screen) => screen.ready).length, 5);
 });
 
 test('Finance and Sistem remain registered with their submenu entries', () => {
@@ -80,6 +89,7 @@ test('Registered ready screens have route or interaction handlers outside Malzem
         'currents',
         'current-definitions',
         'finance-movements',
+        'finance-status-definitions',
         'work-orders',
         'work-order-statuses',
         'work-order-priorities',
@@ -103,7 +113,7 @@ test('Registered ready screens have route or interaction handlers outside Malzem
     ]);
     const readyOutsideMalzeme = getMenuScreens().filter((screen) =>
         screen.ready === true &&
-        !['items', 'stock-movements', 'warehouses', 'material-scopes', 'material-groups',
+        !['items', 'stock-movements', 'warehouses', 'material-scopes', 'material-groups', 'material-subgroups',
             'material-special-codes', 'material-recipes', 'material-types', 'material-units',
             'currency-units', 'material-unit-prices', 'material-reports'].includes(screen.id) &&
         screen.id !== 'home'

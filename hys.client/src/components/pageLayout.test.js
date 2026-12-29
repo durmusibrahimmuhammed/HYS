@@ -75,6 +75,21 @@ test('grouping areas stay separate from the table action toolbar', async () => {
     assert.match(styles, /\.hys-column-grouping-bar\s*\{/);
 });
 
+test('global navigation menus stay above full-page editors', async () => {
+    const app = await readFile(new URL('../App.jsx', import.meta.url), 'utf8');
+    const styles = await readFile(new URL('../index.css', import.meta.url), 'utf8');
+    const menuZIndex = Number(app.match(/const NAV_MENU_Z_INDEX = (\d+)/)?.[1]);
+    const backdropZIndex = Number(app.match(/const NAV_MENU_BACKDROP_Z_INDEX = (\d+)/)?.[1]);
+    const editorZIndex = Number(styles.match(/\.hys-full-page-editor\s*\{[^}]*z-index:\s*(\d+)/s)?.[1]);
+    const topmostEditorZIndex = Number(styles.match(/\.hys-full-page-editor--topmost\s*\{[^}]*z-index:\s*(\d+)/s)?.[1]);
+
+    assert.ok(menuZIndex > editorZIndex, 'navigation menu must layer above full-page editors');
+    assert.ok(menuZIndex > topmostEditorZIndex, 'navigation menu must layer above nested picker overlays');
+    assert.ok(backdropZIndex < menuZIndex, 'menu backdrop must remain below its menu');
+    assert.match(app, /zIndex: NAV_MENU_BACKDROP_Z_INDEX/);
+    assert.match(app, /zIndex: NAV_MENU_Z_INDEX/);
+});
+
 test('finance, current, and work-order lists use shared column controls', async () => {
     for (const name of ['FinanceMovementsPage.jsx', 'CurrentsPage.jsx', 'CurrentDefinitionsPage.jsx', 'WorkOrdersPage.jsx']) {
         const page = await readFile(new URL(`../pages/${name}`, import.meta.url), 'utf8');

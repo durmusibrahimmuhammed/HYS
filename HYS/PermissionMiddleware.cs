@@ -87,6 +87,10 @@ public sealed class PermissionMiddleware(RequestDelegate next)
             return isRead ? "settings.read" : (isCreate || isUpdate || isDelete) ? "settings.update" : null;
         if (controller == "warehouses") return Standard("warehouses");
         if (controller == "items") return Standard("items");
+        if (controller == "material-types") return Standard("items");
+        if (controller == "material-scopes") return Standard("items");
+        if (controller == "material-groups") return Standard("items");
+        if (controller == "material-subgroups") return Standard("items");
         if (controller == "itemmovements")
         {
             var transferRoute = parts.Length > 2 && parts[2] is "transfers" or "transfer";

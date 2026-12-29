@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+test('material picker is layered above its movement editor', async () => {
+    const [page, styles] = await Promise.all([
+        readFile(new URL('./ItemMovementsPage.jsx', import.meta.url), 'utf8'),
+        readFile(new URL('../index.css', import.meta.url), 'utf8'),
+    ]);
+
+    assert.match(page, /hys-full-page-editor hys-full-page-editor--topmost/);
+    assert.match(styles, /\.hys-full-page-editor--topmost\s*\{[^}]*z-index:\s*2100\s*!important;/s);
+});
+
 test('material movement list uses a page filter view with movement and balance filters', async () => {
     const page = await readFile(new URL('./ItemMovementsPage.jsx', import.meta.url), 'utf8');
 

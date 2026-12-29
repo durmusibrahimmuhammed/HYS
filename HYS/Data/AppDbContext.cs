@@ -19,6 +19,10 @@ namespace HYS.Data
         // Veritabanında oluşacak tablolarımız:
         public DbSet<Warehouse> Warehouses { get; set; }
         public DbSet<Item> Items { get; set; }
+        public DbSet<MaterialType> MaterialTypes { get; set; }
+        public DbSet<MaterialScope> MaterialScopes { get; set; }
+        public DbSet<MaterialGroup> MaterialGroups { get; set; }
+        public DbSet<MaterialSubgroup> MaterialSubgroups { get; set; }
         public DbSet<ShortcutSetting> ShortcutSettings { get; set; }
         public DbSet<ItemMovement> ItemMovements { get; set; }
         public DbSet<UserPreference> UserPreferences { get; set; }
@@ -180,6 +184,28 @@ namespace HYS.Data
             modelBuilder.Entity<AuditLog>().HasIndex(log => log.ChangedAtUtc);
             modelBuilder.Entity<AuditLog>().HasIndex(log => new { log.EntityName, log.EntityId });
             modelBuilder.Entity<AppPermission>().HasKey(permission => permission.Code);
+            modelBuilder.Entity<MaterialType>()
+                .HasIndex(item => item.Code)
+                .IsUnique();
+            modelBuilder.Entity<MaterialScope>()
+                .HasIndex(scope => scope.Code)
+                .IsUnique();
+            modelBuilder.Entity<MaterialGroup>()
+                .HasIndex(group => new { group.MaterialScopeId, group.Code })
+                .IsUnique();
+            modelBuilder.Entity<MaterialGroup>()
+                .HasOne(group => group.MaterialScope)
+                .WithMany()
+                .HasForeignKey(group => group.MaterialScopeId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<MaterialSubgroup>()
+                .HasIndex(subgroup => new { subgroup.MaterialGroupId, subgroup.Code })
+                .IsUnique();
+            modelBuilder.Entity<MaterialSubgroup>()
+                .HasOne(subgroup => subgroup.MaterialGroup)
+                .WithMany()
+                .HasForeignKey(subgroup => subgroup.MaterialGroupId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<AppUser>()
                 .HasIndex(user => user.UserName)

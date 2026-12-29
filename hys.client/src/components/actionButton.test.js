@@ -8,7 +8,8 @@ test('global action button exposes consistent icons and visible labels', async (
     for (const action of ['add', 'edit', 'delete', 'refresh', 'cancel', 'save']) {
         assert.match(component, new RegExp(`${action}: \\(`), `missing ${action} icon`);
     }
-    assert.match(component, /<span>\{children\}<\/span>/);
+    assert.match(component, /<span className="hys-action-button__label">\{children\}<\/span>/);
+    assert.match(component, /aria-label=\{props\['aria-label'\] \|\| label\}/);
     assert.match(component, /hys-action-button--\$\{variant\}/);
 });
 
@@ -64,7 +65,7 @@ test('finance movement and line footers use labeled global action buttons', asyn
     assert.doesNotMatch(page, /<button[^>]*onClick=\{\(\) => openLineEditor\(\)\}/);
     assert.doesNotMatch(page, /<button[^>]*onClick=\{\(\) => removeLine\(index\)\}/);
     assert.match(page, /<ActionButton action="cancel" variant="secondary" onClick=\{closeEditor\}>Vazgeç<\/ActionButton>\s*<ActionButton action="save" variant="secondary" type="submit"/);
-    assert.match(page, /<div className="finance-lines-header"><h3>Hareket satırları<\/h3>\s*<ActionButton action="add" variant="secondary"\s+onClick=\{\(\) => openLineEditor\(\)\}>Satır Ekle<\/ActionButton><\/div>/);
+    assert.match(page, /<div className="finance-lines-header">[\s\S]*?<ActionButton action="add" variant="secondary" onClick=\{\(\) => openLineEditor\(\)\}>Satır Ekle/);
     assert.match(page, /<ActionButton action="save" variant="secondary" type="submit"/);
     assert.match(page, /<ActionButton action=\{editingLineIndex === null \? 'add' : 'edit'\} variant="secondary" type="submit">/);
     assert.match(page, /\{editingLineIndex === null \? 'Satırı ekle' : 'Satırı güncelle'\}/);

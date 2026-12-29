@@ -340,7 +340,6 @@ function WorkOrdersPage() {
             {!loading && (
                 <>
                     <div className="hys-table-actions" role="toolbar" aria-label="İş emirleri tablosu işlemleri">
-                        <ActionButton action="refresh" variant="secondary" onClick={refresh} disabled={loading}>Yenile</ActionButton>
                         <ActionButton action="add" disabled={!canCreate || !hasStatusDefinitions} onClick={openNew}>Yeni İş Emri</ActionButton>
                         <ActionButton action="edit" variant="edit" disabled={!selectedOrder || !canUpdate} onClick={() => openEdit(selectedOrder)}>Düzenle</ActionButton>
                     </div>
