@@ -1,5 +1,47 @@
 # HYS AI Handoff / Devam Komutu
 
+## 2026-12-29 guncel degisiklikler ve kararlar
+
+Bu bolum en guncel durumdur; asagidaki daha eski Finance/aktif is/yerel durum notlariyla celiski varsa bu bolumu esas al. Bu tarihte tamamlanan degisiklikler:
+
+### Finans hareketleri, durum tanimlari ve ortak liste/filtre UX'i
+
+- `5ed2310 Standardize list table layouts and finance calculations`: ortak liste tablosu duzenleri ve finans hesaplamalari standardize edildi.
+- `5e7d8f1 feat: add finance statuses and standardize list filters`: Finans Durumlari tanim ekrani, varsayilan durum yonetimi, durum filtreleri ve ortak filtre standardi eklendi.
+- Finans Hareketleri Satirlari (FHS) sutunlari surukle-birak ile yeniden siralanabilir; sutun duzeni/gorunurlugu/genisligi kullanici bazinda saklanir ve sonraki oturumda geri yuklenir.
+- FHS satirinda cift tiklama duzenlemeyi acar; klavye kisayollari korunur. "Satir Ekle" aksiyonu satir duzenleme ekraninin disinda, ana tablo toolbar'indadir.
+- Finans hareketi ana tablosunda tek tiklama detay gosterir, cift tiklama duzenlemeyi acar; toolbar'daki Duzenle aksiyonu kullanilabilir. Detay panelindeki Duzenle butonu kaldirildi.
+- Varsayilan finans durumu icin kaydetme ayri `PUT /api/finance-definitions/{id}/default` endpoint'ine tasindi. Tek varsayilan kuralini sunucu uygular; bir durum varsayilan yapilinca onceki varsayilan kaldirilir.
+- Durum tanimlari Sistem > Tanimlar > Finans Durumlari ekranindan yonetilir. Varsayilan durum durum secimlerinde ilk sirada gelir; ayni anda birden cok varsayilan olamaz.
+- ASP.NET record request dogrulama metadata'si primary-constructor parametrelerine tasinarak `InvalidOperationException`/HTTP 500 hatasi giderildi.
+- Finans Hareketleri liste/filtre duzeni Malzeme Kartlari standardina uyar. Durum filtresi filtre panelinin en ustundedir; ortak filtreleme ekranlarinda da durum alanlari once siralanir. Liste/Filtre sekmeleri sola hizalidir ve Yenile butonu kaldirilmistir.
+- Ortak aksiyon butonlarinda etiketler gorunur/erisilebilir hale getirildi; editor kaydetme aksiyonuna `secondary` varyanti eklendi.
+- Malzeme Yonetimi navigasyonu mevcut malzeme, stok hareketi ve ambar ekranlarini bir araya getirir; henüz desteklenmeyen girdiler hazir/planlanan olarak belirtilir.
+- Kararlar: satira tek tik detay, cift tik duzenleme; detay panelinde ikinci bir duzenleme butonu yok; yeni satir ana tablodan eklenir; durum siralama ve benzersiz varsayilan davranisi sunucu tarafinda garanti edilir; kullanici tercihli tablo duzeni kullanici bazinda kalicidir.
+
+### Malzeme receteleri
+
+- `ebec77c feat: add material recipes for manufactured items`: Mamul/Yari Mamul malzeme kartlari icin recete olusturma/duzenleme ve ayri recete yonetim ekrani eklendi.
+- Malzeme karti duzenleme ekraninda "Recete / Kullanilan Malzemeler" bolumu bulunur. Ayrica Malzeme Yonetimi menusunde "07 Recete Listesi" ile receteler bagimsiz yonetilebilir.
+- API `api/material-recipes` altindadir; `GET`, `GET by-item/{itemId}` ve `PUT by-item/{itemId}` akislari vardir. Her mamul/yarimamul cikti malzemesine en fazla bir recete tanimlanir; recete bilesenleri aktif ve mevcut malzemeler olmali, yinelenen bilesen reddedilir. Recete kaydi transaction icinde yazilir.
+- Recete ve satir degisiklikleri mevcut `AppDbContext` audit mekanizmasi ile loglanir.
+- Kararlar: recete sadece Mamul/Yari Mamul ciktilara baglanir; bir cikti icin tek recete vardir; degisiklik gecmisi mevcut audit altyapisiyla tutulur; recete tanimi kart ekranindan ve ayri listeden erisilebilir.
+- Bilinen UX siniri: malzeme karti once kaydolur, ardindan recete kaydedilir. Recete kaydi basarisizsa malzeme karti kaydi geri alinmaz; arayuz recete kayit hatasini acikca gosterir.
+
+### Dogrulama, calistirma ve push durumu
+
+- `HYS.Tests` icinde recete kaydi/audit ve varsayilan finans durumu testleri basarili (4 test); recete/menu istemci testleri basarili (12 test). Istemci lint ve production build basarili.
+- `20261229121211_AddMaterialRecipes` EF migration'i yerel veritabanina uygulandi.
+- Onceki yerel calistirma dogrulamasinda frontend `http://localhost:5173`, API `https://localhost:7027` adreslerinde yanit verdi; `api/auth/status` 200 dondu. Yetkisiz recete endpoint probe'u beklenen 401'i dondu.
+- `master` dalindaki uc yerel commit `mdoyun2/hys` deposuna push edildi. GitHub depoyu `https://github.com/mdoyun2/HYS.git` adresine yonlendirdi; uzak `master` commit'i `ebec77ca8793f3eb706aa77a43be569b2c0db6ea` olarak dogrulandi.
+- Bu calisma alanindaki `origin` halen `aysegulkarahandurmus/HYS` adresini gosteriyor; dolayisiyla `git status` bu origin'e gore `ahead 3` gosterebilir. Bu uc commit istenen `mdoyun2/HYS` hedefine gonderilmistir. Remote ayarini degistirme.
+
+### Onceki kapsamdan halen gecerli kararlar
+
+- Is emirlerinde stok dusumu ve maliyet hesaplamasi yapilmayacak; bunlar sonraki asamaya birakildi. `work-orders.material-issue` ve `work-orders.cost.read` yalnizca izin hazirligidir, gercek endpoint davranisi yoktur.
+- Eski SYS/ASPX kodu is akisi ve alan referansi olarak kullanilir; kodu veya legacy SQL/connection bilgilerini kopyalama.
+- Yeni ekran navigasyonu/menu kayitlari icin `menuRegistry.js` tek kaynak olmaya devam eder.
+
 Bu dosyayi yeni bir yapay zeka oturumuna baslangic baglami olarak ver. Ilk olarak tum depoyu bastan tarama; once bu dosyayi, `git status --short`, ilgili ekran/API dosyalarini ve kullanici istegini oku. Mevcut yerel degisiklikleri koru; `reset`, `checkout`, stash silme veya kullanicidan izin almadan commit/push yapma. Istenen degisikligi mevcut HYS mimarisine gore tamamla, kucuk kapsamli testleri calistir ve sonucu dogrula.
 
 ## Push oncesi degisiklik ozeti
@@ -21,7 +63,12 @@ Her commit/push isleminden once bu bolume o commit'in kapsamini, degisen ana dos
 
 ## Guncel devam noktasi
 
-- Son gonderilen commit `87db1a2 feat: add finance features and review agent`; `master` baslangicta `origin/master` ile eslesiyordu.
+- En son commit `ebec77c feat: add material recipes for manufactured items`; bundan once `5e7d8f1` ve `5ed2310` gelir.
+- Bu uc commit `mdoyun2/HYS` reposunun `master` dalina push edilip `ebec77ca8793f3eb706aa77a43be569b2c0db6ea` SHA'siyle dogrulandi. Mevcut `origin` farkli repo (`aysegulkarahandurmus/HYS`) oldugu icin `git status` ona gore `ahead 3` gosterebilir.
+- Kod degisiklikleri push edildiginde calisma alani temizdi; su anki tek yerel degisiklik bu handoff dosyasidir.
+- Tamamlanmis guncel kapsam: finans durum tanimlari/varsayilan durum, finans ve ortak liste/filtre UX iyilestirmeleri, malzeme receteleri ve audit log.
+- Recete migration'i `20261229121211_AddMaterialRecipes` yerel veritabanina uygulandi. API/frontend daha once 7027/5173 portlarinda dogrulandi; yeniden baslatma gerekip gerekmedigini portlardan kontrol et.
+- Su an bu kapsamda acik bir uygulama istegi yok. Yeni bir is geldiginde, eski asagidaki bolumlerdeki Finance ilk-asama ve migration bekliyor notlarini guncel durum sanma.
 - Kullanici SYS `Assets` ekranindaki "Asset" kavramini HYS'deki bakim yapilabilen varlik olarak acikladi. Her demirbas bakim gerektirmez; varlik kartindaki `RequiresMaintenance` alani bu ayrimi yapar.
 - Commitlenen degisiklikler varlik kartina SYS VarlikListesi alanlarini ekler (kapi/plaka, sahip, sase/motor no, renk, sorumlu/telefon), bakim gerektiren varliklari Is Emri secim listesine sunar ve secilen varligin ayrintilarini formda gosterir.
 - Is Emri icin gelistirme ortamina ozel, idempotent test verisi `HYS/Data/WorkOrderDevelopmentSeeder.cs` ile eklenir: durum, oncelik, tur, is tipi, bekleme nedeni icin birer tanim ve bir test varligi. Seeder yalnizca Development ortaminda cagrilir; production veritabanina test verisi eklenmez.
@@ -31,7 +78,7 @@ Her commit/push isleminden once bu bolume o commit'in kapsamini, degisen ana dos
 
 ## Aktif kullanici istegi ve devam noktasi
 
-Kullanici Finans modulu icin adim adim onay istiyor; tum Finance ekranlarini bitirmeyi bekleme. Ilk onayli asama `FinansHareketleri.aspx` is akisidir: kullanici tam legacy hareket akisini (finans, stok, iscilik, tas ve doviz hesaplari) secmistir. Ilk HYS hareket ekrani ve API eklendi; simdi bu asamayi kullaniciya gosterip sonraki ekrana gecmeden onay bekle. Kullanici daha sonra Finance tanim tablolarini olusturup her tanim turune test verisi eklenmesini de istedi. Geliştirme seeder'i tanim turleri, test kurlari ve test cari/malzeme/kasa verilerini Development ortaminda idempotent ekler; tanim ekranlari henuz yapilmadi.
+Bu bolumdeki eski Finance-asamalandirma notu tarihsel baglamdir ve tamamlanmis/sonraki isteklerle supersede edilmistir. Guncel tamamlanmis degisiklikler ile kullanici kararlarinin kaydi dosyanin basindaki "2026-12-29 guncel degisiklikler ve kararlar" bolumundedir. Su an bu eski is akisi icin bekleyen onay yok.
 
 `D:\Visual Studio\SYS_20241211\SYS\SYS\WorkOrders\IsEmriListesi.aspx`
 
@@ -45,14 +92,15 @@ Kullanici acikca bu asamada **stok dusumu ve maliyet hesaplamasi yapilmamasini**
 
 ## Depo ve yerel durum
 
-- Depo: `durmusmuammer/HYS`, calisma klasoru `C:\Users\MUAMMER\orca\projects\Home`.
-- Aktif dal `master`; son push `87db1a2` commit'idir (`feat: add finance features and review agent`). Mevcut local degisiklikler commitlenmemistir.
+- Depo: `aysegulkarahandurmus/HYS`, calisma klasoru `C:\Muammer\Projects\HYS`.
+- Aktif dal `master`; son commit `ebec77c`. Bu commit ve onceki iki commit `mdoyun2/HYS` upstream-redirected URL-ine push edildi; workspace `origin` ayari `aysegulkarahandurmus/HYS` olarak degismeden kaldi.
+- Bu handoff degisikligi commitlenmedi; diger mevcut yerel degisiklikleri koru ve kullanici istemedikce commit/push etme.
 - Ilk Is Emri degisiklikleri `8e1dd57`, Assets/varlik gelistirmeleri `2122850`, Cari gelistirmeleri `b63ff68` ve izin duzeltmesi `aa94e20` commit'leriyle push edildi. Sonraki degisiklikleri kullanici ayrica istemedikce commit/push etme.
 - Guncel upstream ile eski degisiklikler stash uzerinden birlestirildi. `stash@{0}` girdisi guvenlik icin hala duruyor; incelemeden silme ya da yeniden pop etme. `App.jsx` conflict'i cozuldu ve merge marker kalmadigi dogrulandi.
 - Yerel migration otomasyonu `scripts/migrate.ps1` ile calistirildi. Yerel DB'ye Is Emri, `AddAssetMaintenanceFields`, `AddCurrentsAndAssetOwners` ve `AddCurrentSection` migration'lari uygulandi; Development ortaminda Is Emri tanimlari ve test varligi otomatik eklenir. Baglanti bilgisini user secrets/ignored config'de tut; hicbir zaman repoya yazma.
-- Finance icin .NET testleri (18/18), `npm.cmd run lint`, `npm.cmd run build` basarili; `dotnet ef migrations has-pending-model-changes` migration scaffold sonrasi temiz. Migration uygulanmadi. Uyarilar: AdminController nullable, DataImportController CA2024 ve Vite bundle boyutu.
-- API `https://localhost:7027` kapali (port dinlemiyor); onceki kullanici istegine gore yeniden baslatma.
-- Yerel degisiklikler: Finance controller duzeltmesi, Finance middleware regresyon testi, yeni Finance migration/designer/snapshot ve bu handoff guncellemesi. Finance backend/frontend/model/seeder/testlerinin buyuk kismi `87db1a2` commit'indedir; yalnizca mevcut diff'i inceleyip devam et.
+- Tarihsel not (2026-12-24): Finance ilk asamasi icin .NET testleri (18/18), istemci lint/build basariliydi; `AddFinanceMovementSchema` o snapshot'ta uygulanmamis olarak not edildi. Daha yeni migration/dogrulama durumu yukaridaki 2026-12-29 bolumde.
+- Tarihsel not (2026-12-24): API o snapshot'ta kapaliydi; sonradan API/frontend yerel olarak baslatilip dogrulandi (guncel bolume bak).
+- O snapshot'taki Finance controller/migration diff'i sonradan commitlenmistir. Su anki handoff degisikligi disinda baska yerel degisiklik olmadigi son `git status` kontrolunde goruldu.
 
 ## Simdiye kadar yapilan urun gelistirmeleri
 
@@ -65,7 +113,7 @@ Kullanici acikca bu asamada **stok dusumu ve maliyet hesaplamasi yapilmamasini**
 7. Onceki commit'lerde auth, rol/izin sistemi, audit, AI intent/navigation, mobil uyumluluk ve UI standardizasyonu gelistirildi. Son cekilen `0b8f541` birden cok rol, AI ekran navigasyonu ve mobil UI/permission diagnostics duzeltmeleri icerir; bu altyapiyi koru.
 8. Cari modulu `HYS/Controllers/CurrentsController.cs`, `CurrentDefinitionsController.cs`, `HYS/Models/CurrentAccount.cs`, `CurrentDefinition.cs`, `hys.client/src/pages/CurrentsPage.jsx` ve `CurrentDefinitionsPage.jsx` dosyalarindadir. Sabit varliktaki `CurrentId` nullable'dir; `OwnerName` metni eski kayitlar icin korunur. Varlik seciminde Cari aramasi `currents.read` iznine baglidir. Cari tanimlari tip, kategori, odeme yontemi ve odeme vadesini kapsar; kartta vergi/iletisim/adres/sorumlu/Kisim/aktif alanlari bulunur. Yeni bir kapsam eklemeden once mevcut API izinlerini ve migration'lari incele.
 9. `current-definitions` endpoint yolu tireli oldugundan `PermissionMiddleware` bu route'u `currents` izniyle eslemelidir; regresyon testi `HYS.Tests/RolePermissionTests.cs` icindedir. Test projesi ASP.NET Core middleware'i dogrudan test ettigi icin `Microsoft.AspNetCore.App` framework reference'i kullanir.
-10. Finance ilk asamasi `HYS/Controllers/FinanceMovementsController.cs` ve `hys.client/src/pages/FinanceMovementsPage.jsx` dosyalarindadir. Hareket listesi, baslik/detay satirlari, cari bakiye, TRY/USD/HAS cevirisi, iscilik/tas hesaplamalari ve yetkiye bagli stok etkileri bulunur. Yeni migration `AddFinanceMovementSchema` scaffold edildi ancak uygulanmadi.
+10. Finance ilk asamasi `HYS/Controllers/FinanceMovementsController.cs` ve `hys.client/src/pages/FinanceMovementsPage.jsx` dosyalarindadir. Hareket listesi, baslik/detay satirlari, cari bakiye, TRY/USD/HAS cevirisi, iscilik/tas hesaplamalari ve yetkiye bagli stok etkileri bulunur. `AddFinanceMovementSchema` migration'i ilk scaffold edildigi tarihsel durumda uygulanmamis olarak not edilmisti; guncel durum icin en ustteki bolumu esas al.
 
 ## Yetki modeli
 
