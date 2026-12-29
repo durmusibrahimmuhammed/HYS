@@ -155,6 +155,28 @@ public sealed class RolePermissionTests
     }
 
     [TestMethod]
+    public async Task AiAssistantChatPassesWithoutAModulePermission()
+    {
+        var calledNext = false;
+        var middleware = new PermissionMiddleware(_ =>
+        {
+            calledNext = true;
+            return Task.CompletedTask;
+        });
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/aiassistant/chat";
+        context.Request.Method = HttpMethods.Post;
+        context.User = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, "test-user")],
+            "test"));
+
+        await middleware.InvokeAsync(context);
+
+        Assert.IsTrue(calledNext);
+        Assert.AreEqual(StatusCodes.Status200OK, context.Response.StatusCode);
+    }
+
+    [TestMethod]
     public async Task FinanceMovementRoutesMapToRegisteredFinancePermissions()
     {
         var permissionCodes = PermissionCatalog.Codes;

@@ -38,6 +38,14 @@ public sealed class PermissionMiddleware(RequestDelegate next)
             return;
         }
 
+        if (HttpMethods.IsPost(context.Request.Method) &&
+            context.Request.Path.Equals("/api/aiassistant/chat", StringComparison.OrdinalIgnoreCase))
+        {
+            // The fallback authorization policy authenticates chat; data tools check their own permissions.
+            await next(context);
+            return;
+        }
+
         var permission = ResolvePermission(context.Request.Path, context.Request.Method);
         if (permission is null)
         {
@@ -85,7 +93,7 @@ public sealed class PermissionMiddleware(RequestDelegate next)
 
         if (controller == "admin") return "users.manage";
         if (controller == "audit-logs") return isRead ? "audit-logs.read" : null;
-        if (controller == "aiassistant") return null; // Chat is authenticated; each data tool checks its own permissions.
+        if (controller == "aiassistant") return null;
         if (controller == "shortcuts" || controller == "userpreferences")
             return isRead ? "settings.read" : (isCreate || isUpdate || isDelete) ? "settings.update" : null;
         if (controller == "warehouses") return Standard("warehouses");

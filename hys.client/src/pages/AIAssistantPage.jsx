@@ -3,11 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import userGuide from '../data/userGuide.json';
 import { getMenuScreens } from '../data/menuRegistry';
 import { findNavigationCommand, findScreenMention, normalizeTurkish } from '../utils/assistantIntentResolver';
+import { parseMaterialUnitCreationCommand } from '../utils/materialUnitIntent';
 import ActionButton from '../components/ActionButton';
 
 const API_URL = 'https://localhost:7027/api/aiassistant';
 const WAREHOUSES_URL = 'https://localhost:7027/api/warehouses';
 const ITEMS_URL = 'https://localhost:7027/api/items';
+const MATERIAL_UNITS_URL = 'https://localhost:7027/api/material-units';
 const MOVEMENTS_URL = 'https://localhost:7027/api/itemmovements';
 const ADMIN_URL = 'https://localhost:7027/api/admin';
 const FIXED_ASSETS_URL = 'https://localhost:7027/api/fixedassets';
@@ -797,6 +799,22 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
             return;
         }
 
+        const materialUnitCommand = parseMaterialUnitCreationCommand(question);
+        if (materialUnitCommand.isCommand) {
+            const userMessage = { role: 'user', content: question };
+            const canCreateUnit = permissions.includes('items.create') && permissions.includes('items.read');
+            const assistantMessage = !canCreateUnit
+                ? { role: 'assistant', content: 'Birim tanımı oluşturmak için malzeme görüntüleme ve oluşturma yetkileri gerekiyor. İstek Gemini’ye gönderilmedi.' }
+                : materialUnitCommand.action
+                    ? { role: 'assistant', content: 'Birim tanımı taslağı hazır. Bilgileri kontrol edip oluşturmayı onayla; bu komut Gemini’ye gönderilmedi.', action: materialUnitCommand.action }
+                    : { role: 'assistant', content: 'Birim kodu ve tanımını eşleştiremedim. Örnek: “CM kodlu Santimetre tanımlı birimi ekle”. İstek Gemini’ye gönderilmedi.' };
+            setConversation({ screenId, messages: [...messages, userMessage, assistantMessage] });
+            setDraft('');
+            setNavigationNotice(null);
+            setErrorState({ screenId, message: '' });
+            return;
+        }
+
         const transferCommand = parseTransferCommand(question);
         if (transferCommand.isCommand) {
             const canTransfer = permissions.includes('warehouse-transfers.create') && permissions.includes('warehouse-transfers.read') && permissions.includes('items.read') && permissions.includes('warehouses.read');
@@ -1146,6 +1164,40 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                 }),
             });
             if (!response.ok) throw new Error(await readApiError(response, 'Malzeme kaydedilemedi.'));
+            const created = await response.json();
+            updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: created.id }));
+        } catch (error) {
+            updateMessageAction(messageIndex, (current) => ({ ...current, status: 'error', error: error.message }));
+        } finally {
+            setCreatingMessageIndex(null);
+        }
+    };
+
+    const confirmMaterialUnitCreation = async (messageIndex, action) => {
+        if (creatingMessageIndex !== null) return;
+        setCreatingMessageIndex(messageIndex);
+        updateMessageAction(messageIndex, (current) => ({ ...current, status: 'saving', error: '' }));
+        try {
+            const listResponse = await apiFetch(MATERIAL_UNITS_URL);
+            if (!listResponse.ok) throw new Error(await readApiError(listResponse, 'Birim listesi alınamadı; kayıt oluşturulmadı.'));
+            const units = await listResponse.json();
+            if (units.some((unit) => normalizeTurkish(String(unit.code || '').trim()) === normalizeTurkish(action.code.trim()))) {
+                updateMessageAction(messageIndex, (current) => ({ ...current, status: 'exists' }));
+                return;
+            }
+
+            const response = await apiFetch(MATERIAL_UNITS_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    code: action.code.trim(),
+                    name: action.name.trim(),
+                    symbol: null,
+                    decimalPlaces: 2,
+                    isActive: true,
+                }),
+            });
+            if (!response.ok) throw new Error(await readApiError(response, 'Birim kaydedilemedi.'));
             const created = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: created.id }));
         } catch (error) {
@@ -1714,6 +1766,26 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                                     {message.action.status === 'saving' && <div style={{ marginTop: 8, color: '#475569', fontSize: 12 }}>İşlem kaydediliyor…</div>}
                                     {message.action.status === 'created' && <div style={{ marginTop: 8, color: '#166534', fontSize: 12 }}>{message.action.type === 'create_billing' ? 'Hakediş taslağı oluşturuldu.' : 'Hakediş onaylandı.'}</div>}
                                     {message.action.status === 'cancelled' && <div style={{ marginTop: 8, color: '#64748b', fontSize: 12 }}>İşlem iptal edildi.</div>}
+                                    {message.action.error && <div role="alert" style={{ marginTop: 8, color: '#b91c1c', fontSize: 12 }}>{message.action.error}</div>}
+                                </div>
+                            )}
+                            {message.action?.type === 'create_material_unit' && (
+                                <div style={{ width: 'min(100%, 310px)', boxSizing: 'border-box', marginTop: 8, padding: 12, border: '1px solid #cbd5e1', borderRadius: 9, background: '#fff' }}>
+                                    <strong style={{ display: 'block', marginBottom: 8, color: '#0f172a', fontSize: 13 }}>Birim tanımı oluşturma onayı</strong>
+                                    <div style={{ color: '#334155', fontSize: 12, lineHeight: 1.7 }}>
+                                        <div><b>ID:</b> Kaydedince atanır</div>
+                                        <div><b>Kodu:</b> {message.action.code}</div>
+                                        <div><b>Tanımı:</b> {message.action.name}</div>
+                                        <div><b>Aktif:</b> Evet</div>
+                                    </div>
+                                    {['pending', 'error'].includes(message.action.status) && <div style={{ display: 'flex', gap: 7, marginTop: 10 }}>
+                                        <button type="button" disabled={creatingMessageIndex !== null} onClick={() => confirmMaterialUnitCreation(index, message.action)} style={{ padding: '7px 10px', border: 0, borderRadius: 6, background: '#15803d', color: '#fff', fontSize: 12, fontWeight: 600, cursor: creatingMessageIndex !== null ? 'wait' : 'pointer' }}>{message.action.status === 'error' ? 'Tekrar dene' : 'Birimi oluştur'}</button>
+                                        <ActionButton action="cancel" variant="secondary" disabled={creatingMessageIndex !== null} onClick={() => updateMessageAction(index, (current) => ({ ...current, status: 'cancelled' }))}>Vazgeç</ActionButton>
+                                    </div>}
+                                    {message.action.status === 'saving' && <div style={{ marginTop: 8, color: '#475569', fontSize: 12 }}>Birim kaydediliyor…</div>}
+                                    {message.action.status === 'created' && <div style={{ marginTop: 8, color: '#166534', fontSize: 12 }}>Birim tanımı oluşturuldu.</div>}
+                                    {message.action.status === 'exists' && <div style={{ marginTop: 8, color: '#9a3412', fontSize: 12 }}>Bu birim kodu zaten kayıtlı; tekrar oluşturmadım.</div>}
+                                    {message.action.status === 'cancelled' && <div style={{ marginTop: 8, color: '#64748b', fontSize: 12 }}>Birim oluşturma iptal edildi.</div>}
                                     {message.action.error && <div role="alert" style={{ marginTop: 8, color: '#b91c1c', fontSize: 12 }}>{message.action.error}</div>}
                                 </div>
                             )}
