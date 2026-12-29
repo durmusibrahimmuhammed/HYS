@@ -12,25 +12,54 @@ import useTableGrouping from '../hooks/useTableGrouping';
 import useTablePreferences from '../hooks/useTablePreferences';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ActionButton from '../components/ActionButton';
-import PageFilterView from '../components/PageFilterView';
+import PageFilterView, { PageFilterGroup } from '../components/PageFilterView';
 import PageViewTabs from '../components/PageViewTabs';
+import { filterWorkOrders } from '../utils/workOrderFilters';
 
 const API_URL = 'https://localhost:7027/api/work-orders';
 
 const columns = [
     { key: 'number', label: 'İş Emri No', value: (row) => row.number },
     { key: 'title', label: 'Konu', value: (row) => row.title },
-    { key: 'assetName', label: 'Varlık', value: (row) => row.asset?.name || 'Genel bakım' },
+    { key: 'typeName', label: 'İş Emri Türü', value: (row) => row.type?.name || '-' },
+    { key: 'workTypeName', label: 'İş Tipi', value: (row) => row.workType?.name || '-' },
+    { key: 'priorityName', label: 'İş Önceliği', value: (row) => row.priority?.name || '-' },
     { key: 'statusName', label: 'Durum', value: (row) => row.status?.name || '-' },
-    { key: 'priorityName', label: 'Öncelik', value: (row) => row.priority?.name || '-' },
-    { key: 'typeName', label: 'Tür', value: (row) => row.type?.name || '-' },
+    { key: 'assetCode', label: 'Varlık Kodu', value: (row) => row.asset?.code || '-' },
+    { key: 'assetName', label: 'Varlık', value: (row) => row.asset?.name || 'Genel bakım' },
+    { key: 'assetCategory', label: 'Kategori', value: (row) => row.asset?.category || '-' },
+    { key: 'assetBrand', label: 'Marka', value: (row) => row.asset?.brand || '-' },
+    { key: 'assetModel', label: 'Model', value: (row) => row.asset?.model || '-' },
+    { key: 'assetPlate', label: 'Araç Plaka', value: (row) => row.asset?.plateNumber || '-' },
+    { key: 'assetEngineNumber', label: 'Motor No', value: (row) => row.asset?.engineNumber || '-' },
+    { key: 'assetChassisNumber', label: 'Şase No', value: (row) => row.asset?.chassisNumber || '-' },
+    { key: 'assetOwner', label: 'Sahip', value: (row) => row.asset?.ownerName || '-' },
     { key: 'requestedAtUtc', label: 'Talep Tarihi', value: (row) => formatDate(row.requestedAtUtc) },
+    { key: 'plannedStartAtUtc', label: 'Planlanan Başlangıç', value: (row) => formatDate(row.plannedStartAtUtc) },
     { key: 'plannedEndAtUtc', label: 'Planlanan Bitiş', value: (row) => formatDate(row.plannedEndAtUtc) },
+    { key: 'waitingReasonName', label: 'Bekleme Nedeni', value: (row) => row.waitingReason?.name || '-' },
+    { key: 'description', label: 'Talep Açıklaması', value: (row) => row.description || '-' },
 ];
 const COLUMN_KEYS = columns.map((column) => column.key);
 const DEFAULT_WIDTHS = {
-    number: 150, title: 220, assetName: 180, statusName: 140,
-    priorityName: 130, typeName: 130, requestedAtUtc: 150, plannedEndAtUtc: 150,
+    number: 140, title: 220, typeName: 150, workTypeName: 130,
+    priorityName: 130, statusName: 140, assetCode: 130, assetName: 180,
+    assetCategory: 130, assetBrand: 120, assetModel: 120, assetPlate: 130,
+    assetEngineNumber: 140, assetChassisNumber: 140, assetOwner: 160,
+    requestedAtUtc: 140, plannedStartAtUtc: 160, plannedEndAtUtc: 150,
+    waitingReasonName: 150, description: 240,
+};
+const EMPTY_FILTERS = {
+    search: '',
+    statusId: '',
+    typeId: '',
+    workTypeId: '',
+    priorityId: '',
+    assetCategory: '',
+    assetBrand: '',
+    assetModel: '',
+    requestedFrom: '',
+    requestedTo: '',
 };
 
 const emptyForm = {
@@ -95,7 +124,7 @@ function WorkOrdersPage() {
     const [lookups, setLookups] = useState({ definitions: [], assets: [] });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    const [filter, setFilter] = useState('');
+    const [filters, setFilters] = useState(EMPTY_FILTERS);
     const [sortConfig, setSortConfig] = useState({ key: 'requestedAtUtc', direction: 'desc' });
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
@@ -110,7 +139,6 @@ function WorkOrdersPage() {
     const canCreate = hasPermission('work-orders.create');
     const canUpdate = hasPermission('work-orders.update');
     const canViewCosts = hasPermission('work-orders.cost.read');
-    const canIssueMaterials = hasPermission('work-orders.material-issue');
     const statuses = lookups.definitions.filter((definition) => definition.kind === 'status');
     const selectedOrder = orders.find((order) => order.id === selectedId);
     const selectedAsset = lookups.assets.find((asset) => String(asset.id) === formData.assetId);
@@ -148,29 +176,24 @@ function WorkOrdersPage() {
         }
     };
 
-    const filteredRows = useMemo(() => {
-        const needle = filter.trim().toLocaleLowerCase('tr-TR');
-        if (!needle) return orders;
-        return orders.filter((order) => [
-            order.number,
-            order.title,
-            order.asset?.code,
-            order.asset?.name,
-            order.asset?.code,
-            order.asset?.plateNumber,
-            order.asset?.chassisNumber,
-            order.status?.name,
-            order.priority?.name,
-            order.type?.name,
-        ].some((value) => String(value || '').toLocaleLowerCase('tr-TR').includes(needle)));
-    }, [filter, orders]);
+    const filteredRows = useMemo(() => filterWorkOrders(orders, filters), [filters, orders]);
 
     const sortedRows = useMemo(
         () => sortRows(filteredRows, sortConfig, (row, key) => {
+            if (key === 'assetCode') return row.asset?.code || '';
             if (key === 'assetName') return row.asset?.name || '';
+            if (key === 'assetCategory') return row.asset?.category || '';
+            if (key === 'assetBrand') return row.asset?.brand || '';
+            if (key === 'assetModel') return row.asset?.model || '';
+            if (key === 'assetPlate') return row.asset?.plateNumber || '';
+            if (key === 'assetEngineNumber') return row.asset?.engineNumber || '';
+            if (key === 'assetChassisNumber') return row.asset?.chassisNumber || '';
+            if (key === 'assetOwner') return row.asset?.ownerName || '';
             if (key === 'statusName') return row.status?.name || '';
             if (key === 'priorityName') return row.priority?.name || '';
             if (key === 'typeName') return row.type?.name || '';
+            if (key === 'workTypeName') return row.workType?.name || '';
+            if (key === 'waitingReasonName') return row.waitingReason?.name || '';
             return row[key];
         }),
         [filteredRows, sortConfig]
@@ -272,25 +295,88 @@ function WorkOrdersPage() {
     };
 
     const updateForm = (field, value) => setFormData((current) => ({ ...current, [field]: value }));
-    const definitionsOf = (kind) => lookups.definitions.filter((definition) => definition.kind === kind);
     const groups = [
         { key: 'assetName', label: 'Varlık' },
         { key: 'statusName', label: 'Durum' },
         { key: 'priorityName', label: 'Öncelik' },
         { key: 'typeName', label: 'Tür' },
+        { key: 'workTypeName', label: 'İş Tipi' },
     ];
+    const uniqueAssetValues = (key) => [...new Set(lookups.assets.map((asset) => asset[key]).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right, 'tr-TR'));
+    const availableModels = uniqueAssetValues('model')
+        .filter((model) => !filters.assetBrand || lookups.assets.some((asset) => asset.model === model && asset.brand === filters.assetBrand));
+    const definitionsOf = (kind) => lookups.definitions.filter((definition) => definition.kind === kind);
+    const updateFilter = (field, value) => {
+        setFilters((current) => ({ ...current, [field]: value, ...(field === 'assetBrand' ? { assetModel: '' } : {}) }));
+        setPage(1);
+    };
 
     if (isFilterView) {
         return (
             <PageFilterView
                 title="İş Emirleri"
-                onApply={() => setIsFilterView(false)}
-                onClear={() => { setFilter(''); setPage(1); }}
+                onApply={() => { setPage(1); setIsFilterView(false); }}
+                onClear={() => { setFilters(EMPTY_FILTERS); setPage(1); }}
             >
-                <label className="hys-page-filter-field">
-                    İş emri no, konu, demirbaş, durum, öncelik veya tür
-                    <input type="search" value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }} />
-                </label>
+                <PageFilterGroup title="İş Emri">
+                    <label className="hys-page-filter-field">
+                        İş emri no, konu veya açıklama
+                        <input type="search" value={filters.search} onChange={(event) => updateFilter('search', event.target.value)} />
+                    </label>
+                    <FilterSelect
+                        label="İş Emri Durumu"
+                        value={filters.statusId}
+                        onChange={(value) => updateFilter('statusId', value)}
+                        options={definitionsOf('status').map((item) => ({ value: item.id, label: item.name }))}
+                    />
+                    <FilterSelect
+                        label="İş Emri Türü"
+                        value={filters.typeId}
+                        onChange={(value) => updateFilter('typeId', value)}
+                        options={definitionsOf('type').map((item) => ({ value: item.id, label: item.name }))}
+                    />
+                    <FilterSelect
+                        label="İş Tipi"
+                        value={filters.workTypeId}
+                        onChange={(value) => updateFilter('workTypeId', value)}
+                        options={definitionsOf('work-type').map((item) => ({ value: item.id, label: item.name }))}
+                    />
+                    <FilterSelect
+                        label="İş Önceliği"
+                        value={filters.priorityId}
+                        onChange={(value) => updateFilter('priorityId', value)}
+                        options={definitionsOf('priority').map((item) => ({ value: item.id, label: item.name }))}
+                    />
+                    <label className="hys-page-filter-field">
+                        Talep Tarihi Başlangıç
+                        <input type="date" value={filters.requestedFrom} onChange={(event) => updateFilter('requestedFrom', event.target.value)} />
+                    </label>
+                    <label className="hys-page-filter-field">
+                        Talep Tarihi Bitiş
+                        <input type="date" value={filters.requestedTo} onChange={(event) => updateFilter('requestedTo', event.target.value)} />
+                    </label>
+                </PageFilterGroup>
+                <PageFilterGroup title="Varlık">
+                    <FilterSelect
+                        label="Kategori"
+                        value={filters.assetCategory}
+                        onChange={(value) => updateFilter('assetCategory', value)}
+                        options={uniqueAssetValues('category').map((value) => ({ value, label: value }))}
+                    />
+                    <FilterSelect
+                        label="Marka"
+                        value={filters.assetBrand}
+                        onChange={(value) => updateFilter('assetBrand', value)}
+                        options={uniqueAssetValues('brand').map((value) => ({ value, label: value }))}
+                    />
+                    <FilterSelect
+                        label="Model"
+                        value={filters.assetModel}
+                        onChange={(value) => updateFilter('assetModel', value)}
+                        options={availableModels.map((value) => ({ value, label: value }))}
+                    />
+                </PageFilterGroup>
             </PageFilterView>
         );
     }
@@ -300,22 +386,6 @@ function WorkOrdersPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
                 <h2 style={{ margin: 0, fontSize: '20px' }}>İş Emirleri</h2>
                 <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                    <ExcelExportButton
-                        permissionModule="work-orders"
-                        rows={sortedRows}
-                        fileName="Is_Emirleri"
-                        sheetName="İş Emirleri"
-                        columns={visibleColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))}
-                    />
-                    <ColumnVisibilityMenu
-                        columns={columns}
-                        hiddenColumns={columnLayout.hiddenColumns}
-                        setHiddenColumns={columnLayout.setHiddenColumns}
-                        draggedColumn={columnLayout.draggedColumn}
-                        setDraggedColumn={columnLayout.setDraggedColumn}
-                    />
-                </div>
             </div>
 
             {error && <div role="alert" style={{ padding: '12px', marginBottom: '16px' }}>{error}</div>}
@@ -324,22 +394,26 @@ function WorkOrdersPage() {
                     İş emri oluşturmadan önce Bakım Yönetimi &gt; Tanımlar &gt; İş Emri Durumları listesini tanımlayın.
                 </div>
             )}
-            {canViewCosts && (
-                <div role="status" style={{ padding: '12px', marginBottom: '16px', backgroundColor: '#eff6ff', color: '#1e40af' }}>
-                    Maliyet görünüm yetkiniz etkin. Maliyet hesabı, malzeme ve işçilik bağlantıları tamamlandığında burada gösterilecektir.
-                </div>
-            )}
-            {canIssueMaterials && (
-                <div role="status" style={{ padding: '12px', marginBottom: '16px', backgroundColor: '#f8fafc', color: '#475569' }}>
-                    İş emrinden malzeme çıkışı yetkiniz etkin. Stok düşüm işlemi sonraki aşamada eklenecektir.
-                </div>
-            )}
-
             {!loading && (
                 <>
                     <div className="hys-table-actions" role="toolbar" aria-label="İş emirleri tablosu işlemleri">
                         <ActionButton action="add" disabled={!canCreate || !hasStatusDefinitions} onClick={openNew}>Yeni İş Emri</ActionButton>
                         <ActionButton action="edit" variant="edit" disabled={!selectedOrder || !canUpdate} onClick={() => openEdit(selectedOrder)}>Düzenle</ActionButton>
+                        <ExcelExportButton
+                            permissionModule="work-orders"
+                            rows={sortedRows}
+                            fileName="Is_Emirleri"
+                            sheetName="İş Emirleri"
+                            columns={visibleColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))}
+                        />
+                        <ColumnVisibilityMenu
+                            columns={columns}
+                            hiddenColumns={columnLayout.hiddenColumns}
+                            setHiddenColumns={columnLayout.setHiddenColumns}
+                            draggedColumn={columnLayout.draggedColumn}
+                            setDraggedColumn={columnLayout.setDraggedColumn}
+                        />
+                        <ActionButton action="print" variant="secondary" onClick={() => window.print()}>Yazdır</ActionButton>
                         <ListToolbarCount>Filtrelenen: <strong>{pagination.totalCount}</strong> / Toplam: <strong>{orders.length}</strong></ListToolbarCount>
                     </div>
                     <ColumnGroupingBar
@@ -371,7 +445,7 @@ function WorkOrdersPage() {
                             <tbody>
                                 {tableRows.length === 0 ? (
                                     <tr>
-                                        <td colSpan={columns.length} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
+                                        <td colSpan={visibleColumns.length} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
                                             {orders.length === 0 ? 'Henüz iş emri yok.' : 'Arama kriterine uygun iş emri bulunamadı.'}
                                         </td>
                                     </tr>
@@ -384,6 +458,7 @@ function WorkOrdersPage() {
                                             if (key === 'assetName') return row.asset?.name || 'Genel bakım';
                                             if (key === 'statusName') return row.status?.name || '-';
                                             if (key === 'priorityName') return row.priority?.name || '-';
+                                            if (key === 'workTypeName') return row.workType?.name || '-';
                                             return row.type?.name || '-';
                                         }}
                                         colSpan={visibleColumns.length}
@@ -395,7 +470,7 @@ function WorkOrdersPage() {
                                                 style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: order.id === selectedId ? '#dbeafe' : '#ffffff', cursor: 'pointer' }}
                                             >
                                                 {visibleColumns.map((column) => (
-                                                    <td key={column.key} style={{ padding: '10px', fontWeight: column.key === 'number' ? 600 : 400 }}>
+                                                    <td key={column.key} title={String(column.value(order))} style={{ padding: '10px', fontWeight: column.key === 'number' ? 600 : 400, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                                         {column.key === 'statusName'
                                                             ? <span style={{ padding: '2px 8px', borderRadius: '999px', backgroundColor: '#dbeafe', color: '#1e40af', fontSize: '12px' }}>{column.value(order)}</span>
                                                             : column.value(order)}
@@ -497,6 +572,18 @@ const fieldStyle = {
     color: '#1e293b',
     font: 'inherit',
 };
+
+function FilterSelect({ label, value, onChange, options }) {
+    return (
+        <label className="hys-page-filter-field">
+            {label}
+            <select value={value} onChange={(event) => onChange(event.target.value)}>
+                <option value="">Tümü</option>
+                {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+        </label>
+    );
+}
 
 function SelectField({ label, value, onChange, options, required = false }) {
     return (
