@@ -15,6 +15,9 @@ Bu standart tum HYS ekranlari icin gecerlidir; ItemsPage yalnizca gorsel referan
 - Kayit ekleme ve duzenleme formlari ortak modal ve form kontrol gorunumunu izler; alanlar ilgili ekranin ihtiyacina gore belirlenir.
 - Aktif/pasif durumlari ortak rozet renkleriyle gosterilir. Kaydi silmek yerine pasife alma tercih edilir; silme gerekiyorsa ilgili is kurali uygulanir.
 - Islem dugmeleri ve disari aktarma eylemleri hem arayuzde hem API yetkileriyle korunur.
+- Tanım/master-data liste ekranlarında tek Excel butonu ortak `DefinitionExcelTransfer` bileşeniyle verilir; menü şablon indirme, Excel'e aktarma ve yükleme seçeneklerini içerir. Ayrı Excel'e Aktar butonu kullanılmaz. Buton, ekran başlığındaki mevcut Excel aktarım konumuna yerleştirilir ve `screenId` ile kendi alan şablonunu/API eşlemesini seçer.
+- Her şablon ilgili tanımın alanlarını kullanır; zorunlu sütun/alan ve tür kontrolleri yüklemede yapılır, ayrıca satır API doğrulamasından geçer. Var olan veya aynı dosyada tekrarlanan tanımlar eklenmeden atlanır; sonuçta eklenen, atlanan ve hatalı satırlar bildirilir.
+- Yeni tanım ekranları için `DefinitionExcelTransfer` içinde alan şeması/API eşlemesi eklenmeli ve ekran başlığında bileşen kendi `screenId` değeriyle kullanılmalıdır. Gizli bağlantı bilgileri şablona mevcut değer olarak yazılmaz; kullanıcıdan gelen sırlar sunucudaki şifreli saklama akışından geçmelidir.
 
 ## Ozel ekranlar
 

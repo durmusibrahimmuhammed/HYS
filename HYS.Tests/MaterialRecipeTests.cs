@@ -24,7 +24,8 @@ public sealed class MaterialRecipeTests
         await CreateSchemaAsync(db);
         db.Items.AddRange(
             new Item { Id = 1, Code = "MAMUL-1", Name = "Mamül 1", Category = "Mamül", Unit = "Adet", IsActive = true },
-            new Item { Id = 2, Code = "HAM-1", Name = "Hammadde 1", Category = "Hammadde", Unit = "Kg", IsActive = true });
+            new Item { Id = 2, Code = "YARI-1", Name = "Yarı Mamül 1", Category = "Yarı Mamül", Unit = "Adet", IsActive = true });
+        db.MaterialRecipes.Add(new MaterialRecipe { Id = 1, OutputItemId = 2, Name = "Alt reçete", OutputQuantity = 1, IsActive = true });
         await db.SaveChangesAsync();
 
         var controller = new MaterialRecipesController(db);
@@ -38,11 +39,40 @@ public sealed class MaterialRecipeTests
             CancellationToken.None);
 
         Assert.IsInstanceOfType(result.Result, typeof(OkObjectResult));
-        Assert.AreEqual(1, await db.MaterialRecipes.CountAsync());
+        Assert.AreEqual(2, await db.MaterialRecipes.CountAsync());
         Assert.AreEqual(1, await db.MaterialRecipeLines.CountAsync());
         Assert.IsTrue(await db.AuditLogs.AnyAsync(log =>
             log.EntityName == nameof(MaterialRecipe) ||
             log.EntityName == nameof(MaterialRecipeLine)));
+    }
+
+    [TestMethod]
+    public async Task SavingRecipeRejectsUsingOutputItemAsItsOwnComponent()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        await using var db = new AppDbContext(options);
+        await CreateSchemaAsync(db);
+        db.Items.Add(new Item { Id = 1, Code = "MAMUL-1", Name = "Mamül 1", Category = "Mamül", Unit = "Adet", IsActive = true });
+        await db.SaveChangesAsync();
+
+        var controller = new MaterialRecipesController(db);
+        var result = await controller.SaveByItem(
+            1,
+            new SaveMaterialRecipeRequest(
+                "Kendi kendini içeren reçete",
+                1,
+                true,
+                [new SaveMaterialRecipeLineRequest(1, 1, "Adet")]),
+            CancellationToken.None);
+
+        Assert.IsInstanceOfType(result.Result, typeof(BadRequestObjectResult));
+        Assert.AreEqual(0, await db.MaterialRecipes.CountAsync());
+        Assert.AreEqual(0, await db.MaterialRecipeLines.CountAsync());
     }
 
     private static Task<int> CreateSchemaAsync(AppDbContext db) =>

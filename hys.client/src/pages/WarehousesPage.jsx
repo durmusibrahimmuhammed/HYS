@@ -2,7 +2,7 @@ import { apiFetch } from '../apiClient';
 import { useEffect, useRef, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
-import ExcelExportButton from '../components/ExcelExportButton';
+import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
@@ -441,18 +441,7 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
         <div style={{ padding: '24px 32px', backgroundColor: '#ffffff', minHeight: 'calc(100vh - 58px)', textAlign: 'left' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
                 <h2 style={{ margin: 0, fontSize: '20px', display: 'flex', alignItems: 'center', gap: '18px' }}>01 Ambar Listesi
-                    <ExcelExportButton
-                        permissionModule="warehouses"
-                        rows={sortedWarehouses}
-                        columnWidths={columnWidths}
-                        fileName="Depo_Tanimlari"
-                        sheetName="Depolar"
-                        columns={visibleOrderedColumns.map((column) => ({
-                            key: column.key,
-                            header: column.label,
-                            value: column.cell,
-                        }))}
-                    />
+                    <DefinitionExcelTransfer screenId="warehouses" />
                     <ColumnVisibilityMenu
                         columns={warehouseColumns.map(({ key, label }) => ({ key, label }))}
                         hiddenColumns={hiddenColumns}

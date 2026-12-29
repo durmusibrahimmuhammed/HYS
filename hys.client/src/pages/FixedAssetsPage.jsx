@@ -1,7 +1,7 @@
 import { apiFetch, localizeApiMessage } from '../apiClient';
+import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
-import ExcelExportButton from '../components/ExcelExportButton';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
@@ -209,7 +209,7 @@ function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+N', EDIT_RECORD: 'C
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px', gap: '14px', flexWrap: 'wrap' }}>
                     <h2 style={{ margin: 0, fontSize: '20px', display: 'flex', alignItems: 'center', gap: '18px' }}>
                                 Varlık Tanımları
-                        <ExcelExportButton permissionModule="fixed-assets" rows={sortedRows} columnWidths={columnWidths} fileName="Demirbas_Listesi" sheetName="Demirbaşlar" columns={orderedColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))} />
+                        <DefinitionExcelTransfer screenId="asset-cards" />
                         <ColumnVisibilityMenu columns={COLUMNS} hiddenColumns={hiddenColumns} setHiddenColumns={setHiddenColumns} draggedColumn={draggedColumn} setDraggedColumn={setDraggedColumn} />
                     </h2>
                     <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />

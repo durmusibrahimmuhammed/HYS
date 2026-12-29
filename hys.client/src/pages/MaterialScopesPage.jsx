@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, localizeApiMessage } from '../apiClient';
+import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from '../components/ActionButton';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
-import ExcelExportButton from '../components/ExcelExportButton';
 import GroupedTableRows from '../components/GroupedTableRows';
 import PageFilterView from '../components/PageFilterView';
 import PageViewTabs from '../components/PageViewTabs';
@@ -284,7 +284,7 @@ export default function MaterialScopesPage({ shortcutMap = {}, isShortcutModalOp
             <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16, borderBottom: '2px solid #e2e8f0', paddingBottom: 12 }}>
                 <h1 style={{ margin: 0, fontSize: 22 }}>Kapsam Listesi</h1>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <ExcelExportButton permissionModule="items" rows={sortedRows} columnWidths={columnWidths} fileName="Kapsamlar" sheetName="Kapsamlar" columns={visibleColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))} />
+                    <DefinitionExcelTransfer screenId="material-scopes" />
                     <ColumnVisibilityMenu columns={COLUMNS.map(({ key, label }) => ({ key, label }))} hiddenColumns={hiddenColumns} setHiddenColumns={setHiddenColumns} draggedColumn={draggedColumn} setDraggedColumn={setDraggedColumn} />
                     <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
                 </div>

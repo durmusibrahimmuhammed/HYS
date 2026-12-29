@@ -9,4 +9,5 @@ test('Material recipes page manages output items and component lines', async () 
     assert.match(page, /Mamül \/ Yarı Mamül/);
     assert.match(page, /Kullanılan Malzemeler/);
     assert.match(page, /RECIPES_URL.*\/by-item/);
+    assert.match(page, /item\.isActive && Number\(item\.id\) !== Number\(form\.outputItemId\)/);
 });

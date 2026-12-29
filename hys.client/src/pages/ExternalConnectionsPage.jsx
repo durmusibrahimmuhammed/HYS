@@ -1,4 +1,5 @@
 import { apiFetch, readApiError } from '../apiClient';
+import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import { useEffect, useState } from 'react';
 import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from '../components/ActionButton';
@@ -220,6 +221,7 @@ function ExternalConnectionsPage() {
                         <p style={{ margin: '6px 0 0', color: '#64748b', fontSize: '13px' }}>Kaynak bağlantıyı tanımlayın, erişimi deneyin; parolalar API yanıtlarında gösterilmez.</p>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <DefinitionExcelTransfer screenId="integration-params" />
                         <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
                         <ActionButton action="add" onClick={openNew} disabled={!hasPermission('integrations.create')}>Yeni Bağlantı</ActionButton>
                     </div>

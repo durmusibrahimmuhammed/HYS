@@ -1223,11 +1223,13 @@ function App() {
                     <ScreenFrame><MaterialSubgroupsPage shortcutMap={shortcutMap} isShortcutModalOpen={modalBusy} /></ScreenFrame>
                 )}
                 {activePage === 'items' && (
-                    <ItemsPage
-                        shortcutMap={shortcutMap}
-                        isShortcutModalOpen={modalBusy}
-                        onOpenMovement={handleOpenMovement}
-                    />
+                    <ScreenFrame>
+                        <ItemsPage
+                            shortcutMap={shortcutMap}
+                            isShortcutModalOpen={modalBusy}
+                            onOpenMovement={handleOpenMovement}
+                        />
+                    </ScreenFrame>
                 )}
                 {activePage === 'stock-movements' && (
                     <ScreenFrame>
@@ -1257,6 +1259,7 @@ function App() {
                 {WORK_ORDER_DEFINITION_SCREENS.map((screen) => activePage === screen.id && (
                     <ScreenFrame key={screen.id}>
                         <WorkOrderDefinitionsPage
+                            definitionScreenId={screen.id}
                             kind={screen.kind}
                             title={screen.label}
                             shortcutMap={shortcutMap}

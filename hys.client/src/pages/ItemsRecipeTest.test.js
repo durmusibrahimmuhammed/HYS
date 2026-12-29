@@ -9,4 +9,5 @@ test('Material card editing exposes recipe lines for mamul categories', async ()
     assert.match(page, /<option value="Mamül">Mamül<\/option>/);
     assert.match(page, /api\/material-recipes\/by-item/);
     assert.match(page, /Malzeme Satırı Ekle/);
+    assert.match(page, /item\.isActive && \(editingId === null \|\| Number\(item\.id\) !== Number\(editingId\)\)/);
 });

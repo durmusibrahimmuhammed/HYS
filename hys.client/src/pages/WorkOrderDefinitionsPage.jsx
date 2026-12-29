@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, localizeApiMessage } from '../apiClient';
+import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
-import ExcelExportButton from '../components/ExcelExportButton';
 import GroupedTableRows from '../components/GroupedTableRows';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { hasPermission } from '../auth/permissionAccess';
@@ -70,7 +70,7 @@ async function getErrorMessage(response, fallback) {
     }
 }
 
-function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpen }) {
+function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpen, definitionScreenId }) {
     const [definitions, setDefinitions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -367,18 +367,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0, fontSize: '20px', display: 'flex', alignItems: 'center', gap: '18px' }}>
                     {title}
-                    <ExcelExportButton
-                        permissionModule="work-orders"
-                        rows={sortedDefinitions}
-                        columnWidths={columnWidths}
-                        fileName={`Is_Emri_${kind}`}
-                        sheetName={title}
-                        columns={visibleColumns.map((column) => ({
-                            key: column.key,
-                            header: column.label,
-                            value: column.value,
-                        }))}
-                    />
+                    <DefinitionExcelTransfer screenId={definitionScreenId} />
                     <ColumnVisibilityMenu
                         columns={columns.map(({ key, label }) => ({ key, label }))}
                         hiddenColumns={hiddenColumns}

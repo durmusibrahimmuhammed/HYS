@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, localizeApiMessage } from '../apiClient';
+import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
-import ExcelExportButton from '../components/ExcelExportButton';
 import GroupedTableRows from '../components/GroupedTableRows';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { hasPermission } from '../auth/permissionAccess';
@@ -191,15 +191,11 @@ function CurrentDefinitionsPage() {
     return (
         <div style={{ padding: '24px 32px', minHeight: 'calc(100vh - 58px)', background: '#fff', color: '#1e293b', textAlign: 'left' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
-                <h2 style={{ margin: 0, fontSize: '20px' }}>Cari Tanımları - {activeKindLabel}</h2>
+                <h2 style={{ margin: 0, fontSize: '20px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    Cari Tanımları - {activeKindLabel}
+                    <DefinitionExcelTransfer screenId="current-definitions" />
+                </h2>
                 <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
-                <ExcelExportButton
-                    permissionModule="currents"
-                    rows={sortedRows}
-                    fileName="Cari_Tanimlari"
-                    sheetName={activeKindLabel}
-                    columns={visibleColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))}
-                />
                 <ColumnVisibilityMenu
                     columns={columns}
                     hiddenColumns={columnLayout.hiddenColumns}

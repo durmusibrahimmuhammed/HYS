@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, getApiErrorMessage, readApiJson } from '../apiClient';
+import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import ActionButton from '../components/ActionButton';
 import { hasPermission } from '../auth/permissionAccess';
 
@@ -141,6 +142,7 @@ export default function MaterialRecipesPage({ shortcutMap = { NEW_RECORD: 'Ctrl+
                     <h1 style={{ margin: 0, fontSize: '23px' }}>07 Reçete Listesi</h1>
                     <p style={{ margin: '6px 0 0', color: '#64748b', fontSize: '13px' }}>Mamül ve yarı mamüllerin kullanılan malzeme reçetelerini yönetin.</p>
                 </div>
+                <DefinitionExcelTransfer screenId="material-recipes" />
             </header>
 
             {error && <div role="alert" style={{ marginBottom: '12px', padding: '10px', borderRadius: '6px', background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
@@ -211,7 +213,7 @@ export default function MaterialRecipesPage({ shortcutMap = { NEW_RECORD: 'Ctrl+
                                             <td style={{ padding: '6px' }}>
                                                 <select required value={line.componentItemId} onChange={(event) => updateLine(index, 'componentItemId', event.target.value)}>
                                                     <option value="">Malzeme seçin</option>
-                                                    {items.filter((item) => item.isActive).map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
+                                                    {items.filter((item) => item.isActive && Number(item.id) !== Number(form.outputItemId)).map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
                                                 </select>
                                             </td>
                                             <td style={{ padding: '6px' }}><input required type="number" min="0.000001" step="0.000001" value={line.quantity} onChange={(event) => updateLine(index, 'quantity', event.target.value)} /></td>

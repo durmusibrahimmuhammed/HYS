@@ -1,7 +1,7 @@
 import { apiFetch, localizeApiMessage } from '../apiClient';
+import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
-import ExcelExportButton from '../components/ExcelExportButton';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
@@ -161,7 +161,7 @@ function SalesContractsPage() {
         <div style={{ padding: '24px 32px', background: '#fff', minHeight: 'calc(100vh - 58px)', color: '#1e293b' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '14px', flexWrap: 'wrap', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
                 <h2 style={{ margin: 0, fontSize: '20px', display: 'flex', alignItems: 'center', gap: '18px' }}>Sözleşme &amp; Birim Fiyatlar
-                    <ExcelExportButton permissionModule="contracts" rows={sortedRows} columnWidths={columnWidths} fileName="Satis_Sozlesmeleri" sheetName="Sözleşmeler" columns={orderedColumns.map((column) => ({ key: column.key, header: column.label, value: column.value }))} />
+                    <DefinitionExcelTransfer screenId="contracts" />
                     <ColumnVisibilityMenu columns={COLUMNS} hiddenColumns={hiddenColumns} setHiddenColumns={setHiddenColumns} draggedColumn={draggedColumn} setDraggedColumn={setDraggedColumn} />
                 </h2>
                 <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />

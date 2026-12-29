@@ -48,7 +48,7 @@ public sealed class MaterialRecipesController(AppDbContext db) : ControllerBase
         if (!IsRecipeOutput(outputItem.Category))
             return BadRequest("Reçete yalnızca Mamül veya Yarı Mamül kategori kartlarında kullanılabilir.");
 
-        var normalizedLines = await NormalizeLinesAsync(request.Lines, cancellationToken);
+        var normalizedLines = await NormalizeLinesAsync(itemId, request.Lines, cancellationToken);
         if (normalizedLines.Error is not null) return BadRequest(normalizedLines.Error);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -102,12 +102,15 @@ public sealed class MaterialRecipesController(AppDbContext db) : ControllerBase
     }
 
     private async Task<(List<SaveMaterialRecipeLineRequest> Lines, string? Error)> NormalizeLinesAsync(
+        int outputItemId,
         IReadOnlyCollection<SaveMaterialRecipeLineRequest>? lines,
         CancellationToken cancellationToken)
     {
         var result = lines?.ToList() ?? [];
         if (result.Count == 0) return (result, null);
         if (result.Any(line => line.ComponentItemId <= 0)) return (result, "Reçete satırında malzeme seçilmelidir.");
+        if (result.Any(line => line.ComponentItemId == outputItemId))
+            return (result, "Bir malzeme kendi reçetesinde kullanılamaz.");
         if (result.Any(line => line.Quantity <= 0)) return (result, "Reçete miktarı sıfırdan büyük olmalıdır.");
 
         var ids = result.Select(line => line.ComponentItemId).Distinct().ToList();

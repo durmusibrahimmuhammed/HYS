@@ -2,7 +2,7 @@ import { apiFetch } from '../apiClient';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
-import ExcelExportButton from '../components/ExcelExportButton';
+import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
 import useTablePreferences from '../hooks/useTablePreferences';
@@ -623,27 +623,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                     }}
                 >
                     Malzeme Kartları &amp; Stok Özeti
-
-                    <ExcelExportButton
-                        permissionModule="items"
-                        rows={sortedItems}
-                        fileName="Malzeme_Kartlari"
-                        sheetName="Malzemeler"
-                        columnWidths={columnWidths}
-                        columns={visibleItemColumnKeys.map((key) => ({
-                            key,
-                            header: itemColumnLabels[key],
-                            value: key === 'sourceType'
-                                ? (item) => SOURCE_LABELS[item.sourceType] || item.sourceType
-                                : key === 'externalReferenceId'
-                                    ? (item) => item.externalReferenceId || '-'
-                                    : key === 'isActive'
-                                        ? (item) => item.isActive ? 'Aktif' : 'Pasif'
-                                        : key === 'totalStock'
-                                            ? (item) => item.totalStock ?? 0
-                                            : key,
-                        }))}
-                    />
+                    <DefinitionExcelTransfer screenId="items" />
                 <details ref={columnsMenuRef} style={{ position: 'relative' }}>
                     <summary
                         title="Gizli sütunları görmek için aç"
@@ -1174,7 +1154,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                                                         style={inputStyle}
                                                     >
                                                         <option value="">Malzeme seçin</option>
-                                                        {items.filter((item) => item.isActive).map((item) => (
+                                                        {items.filter((item) => item.isActive && (editingId === null || Number(item.id) !== Number(editingId))).map((item) => (
                                                             <option key={item.id} value={item.id}>{item.code} - {item.name}</option>
                                                         ))}
                                                     </select>

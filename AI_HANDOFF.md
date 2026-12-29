@@ -24,17 +24,29 @@ Bu bolum en guncel durumdur; asagidaki daha eski Finance/aktif is/yerel durum no
 - `ebec77c feat: add material recipes for manufactured items`: Mamul/Yari Mamul malzeme kartlari icin recete olusturma/duzenleme ve ayri recete yonetim ekrani eklendi.
 - Malzeme karti duzenleme ekraninda "Recete / Kullanilan Malzemeler" bolumu bulunur. Ayrica Malzeme Yonetimi menusunde "07 Recete Listesi" ile receteler bagimsiz yonetilebilir.
 - API `api/material-recipes` altindadir; `GET`, `GET by-item/{itemId}` ve `PUT by-item/{itemId}` akislari vardir. Her mamul/yarimamul cikti malzemesine en fazla bir recete tanimlanir; recete bilesenleri aktif ve mevcut malzemeler olmali, yinelenen bilesen reddedilir. Recete kaydi transaction icinde yazilir.
+- Bir malzeme kendi recetesinde bilesen olamaz; API bunu reddeder ve iki recete UI'si secim listesinden cikti malzemesini gizler. Kendi recetesi bulunan baska bir Mamul/Yari Mamul malzemenin alt bilesen olmasi serbesttir.
 - Recete ve satir degisiklikleri mevcut `AppDbContext` audit mekanizmasi ile loglanir.
 - Kararlar: recete sadece Mamul/Yari Mamul ciktilara baglanir; bir cikti icin tek recete vardir; degisiklik gecmisi mevcut audit altyapisiyla tutulur; recete tanimi kart ekranindan ve ayri listeden erisilebilir.
 - Bilinen UX siniri: malzeme karti once kaydolur, ardindan recete kaydedilir. Recete kaydi basarisizsa malzeme karti kaydi geri alinmaz; arayuz recete kayit hatasini acikca gosterir.
 
+### Tanım ekranlarında Excel aktarımı
+
+- Tanım/master-data ekranlarına `DefinitionExcelTransfer` ortak bileşeni eklendi. Tek Excel ikonlu menü ilgili ekrana özgü .xlsx şablon indirme, Excel'e aktarma ve dosya yükleme seçeneklerini verir; eski ayrı Excel'e Aktar butonları kaldırıldı.
+- Kapsam: Ambar, Malzeme Kartları, Kapsam/Grup/Alt Grup/Tür, Reçeteler, Varlık Tanımları, Cari Tanımları, Finans Durumları, Sözleşme/Birim Fiyatları, ERP/API Bağlantıları ve beş İş Emri tanım listesi.
+- Şablonda gereken alanlar ekran türüne göre belirlenir. Yüklemede zorunlu başlık ve satır alanı, Boolean/sayı/tarih biçimleri kontrol edilir; geçerli satırlar ilgili mevcut API'ye gönderilerek sunucu doğrulaması da uygulanır.
+- Kullanıcı kararı: var olan tanımla eşleşen veya aynı Excel'de tekrarlanan kayıt eklenmeden atlanır (güncellenmez). Başarı/atlama/hata sayıları ve satır hataları gösterilir. Referanslı malzeme grup/alt grup importlarında kodla aktif üst tanım bulunmalıdır; sözleşme ve reçete şablonlarında her satır bir fiyat/bileşen satırıdır.
+- ERP/API şablonları parola/token değerlerini uygulamadan dışarı vermez. Dosyada kullanıcı tarafından girilen gizli alanlar API'ye iletilip mevcut şifreli saklama akışından geçer.
+- Yeni tanım ekranı açılırken başlık yanında `DefinitionExcelTransfer` kendi `screenId` değeriyle kullanılmalı ve `DefinitionExcelTransfer.jsx` içinde şablon/alan/API eşlemesi tanımlanmalıdır.
+
 ### Dogrulama, calistirma ve push durumu
 
 - `HYS.Tests` icinde recete kaydi/audit ve varsayilan finans durumu testleri basarili (4 test); recete/menu istemci testleri basarili (12 test). Istemci lint ve production build basarili.
+- Sonraki recete dogrulama degisikliginde iki backend recete testi, iki odakli istemci testi, istemci lint ve production build basarili. Release test cikti yolu kullanildi; calisan Debug API dosyalari degistirilmedi.
+- Excel aktarim degisikliklerinde istemci testleri 53/53, lint ve production build basarili; mevcut Vite bundle boyutu uyarisi suruyor.
 - `20261229121211_AddMaterialRecipes` EF migration'i yerel veritabanina uygulandi.
 - Onceki yerel calistirma dogrulamasinda frontend `http://localhost:5173`, API `https://localhost:7027` adreslerinde yanit verdi; `api/auth/status` 200 dondu. Yetkisiz recete endpoint probe'u beklenen 401'i dondu.
-- `master` dalindaki uc yerel commit `mdoyun2/hys` deposuna push edildi. GitHub depoyu `https://github.com/mdoyun2/HYS.git` adresine yonlendirdi; uzak `master` commit'i `ebec77ca8793f3eb706aa77a43be569b2c0db6ea` olarak dogrulandi.
-- Bu calisma alanindaki `origin` halen `aysegulkarahandurmus/HYS` adresini gosteriyor; dolayisiyla `git status` bu origin'e gore `ahead 3` gosterebilir. Bu uc commit istenen `mdoyun2/HYS` hedefine gonderilmistir. Remote ayarini degistirme.
+- Uc ozellik commit'inin ardindan handoff guncellemesi `650466f docs: update AI handoff with recent changes` ile commitlenip `mdoyun2/HYS` `master` dalina push edildi; hedefteki commit `650466f5e5520f707ac20b030ce4e0327cbbc3a7` olarak dogrulandi.
+- Bu calisma alanindaki `origin` halen `aysegulkarahandurmus/HYS` adresini gosteriyor; dolayisiyla `git status` bu origin'e gore `ahead 4` gosterebilir. Bu dort commit istenen `mdoyun2/HYS` hedefine gonderilmistir. Remote ayarini degistirme.
 
 ### Onceki kapsamdan halen gecerli kararlar
 
@@ -63,8 +75,8 @@ Her commit/push isleminden once bu bolume o commit'in kapsamini, degisen ana dos
 
 ## Guncel devam noktasi
 
-- En son commit `ebec77c feat: add material recipes for manufactured items`; bundan once `5e7d8f1` ve `5ed2310` gelir.
-- Bu uc commit `mdoyun2/HYS` reposunun `master` dalina push edilip `ebec77ca8793f3eb706aa77a43be569b2c0db6ea` SHA'siyle dogrulandi. Mevcut `origin` farkli repo (`aysegulkarahandurmus/HYS`) oldugu icin `git status` ona gore `ahead 3` gosterebilir.
+- Son commit `650466f docs: update AI handoff with recent changes`; onceki ozellik commit'leri `ebec77c`, `5e7d8f1` ve `5ed2310`'dir.
+- Bu dort commit `mdoyun2/HYS` reposunun `master` dalina push edilip `650466f5e5520f707ac20b030ce4e0327cbbc3a7` SHA'siyle dogrulandi. Mevcut `origin` farkli repo (`aysegulkarahandurmus/HYS`) oldugu icin `git status` ona gore `ahead 4` gosterebilir.
 - Kod degisiklikleri push edildiginde calisma alani temizdi; su anki tek yerel degisiklik bu handoff dosyasidir.
 - Tamamlanmis guncel kapsam: finans durum tanimlari/varsayilan durum, finans ve ortak liste/filtre UX iyilestirmeleri, malzeme receteleri ve audit log.
 - Recete migration'i `20261229121211_AddMaterialRecipes` yerel veritabanina uygulandi. API/frontend daha once 7027/5173 portlarinda dogrulandi; yeniden baslatma gerekip gerekmedigini portlardan kontrol et.
@@ -93,7 +105,7 @@ Kullanici acikca bu asamada **stok dusumu ve maliyet hesaplamasi yapilmamasini**
 ## Depo ve yerel durum
 
 - Depo: `aysegulkarahandurmus/HYS`, calisma klasoru `C:\Muammer\Projects\HYS`.
-- Aktif dal `master`; son commit `ebec77c`. Bu commit ve onceki iki commit `mdoyun2/HYS` upstream-redirected URL-ine push edildi; workspace `origin` ayari `aysegulkarahandurmus/HYS` olarak degismeden kaldi.
+- Aktif dal `master`; son commit `650466f`. Son dort commit `mdoyun2/HYS` upstream-redirected URL-ine push edildi; workspace `origin` ayari `aysegulkarahandurmus/HYS` olarak degismeden kaldi.
 - Bu handoff degisikligi commitlenmedi; diger mevcut yerel degisiklikleri koru ve kullanici istemedikce commit/push etme.
 - Ilk Is Emri degisiklikleri `8e1dd57`, Assets/varlik gelistirmeleri `2122850`, Cari gelistirmeleri `b63ff68` ve izin duzeltmesi `aa94e20` commit'leriyle push edildi. Sonraki degisiklikleri kullanici ayrica istemedikce commit/push etme.
 - Guncel upstream ile eski degisiklikler stash uzerinden birlestirildi. `stash@{0}` girdisi guvenlik icin hala duruyor; incelemeden silme ya da yeniden pop etme. `App.jsx` conflict'i cozuldu ve merge marker kalmadigi dogrulandi.

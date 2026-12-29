@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, getApiErrorMessage, readApiJson } from '../apiClient';
+import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import ActionButton from '../components/ActionButton';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
@@ -134,6 +135,7 @@ export default function FinanceStatusDefinitionsPage({ shortcutMap = { NEW_RECOR
                     <h1 style={{ margin: 0, fontSize: '23px' }}>Finans Durumları</h1>
                     <p style={{ margin: '6px 0 0', color: '#64748b', fontSize: '13px' }}>Finans hareketlerinde kullanılacak durum tanımlarını yönetin.</p>
                 </div>
+                <DefinitionExcelTransfer screenId="finance-status-definitions" />
                 <ColumnVisibilityMenu
                     columns={COLUMNS}
                     hiddenColumns={layout.hiddenColumns}
