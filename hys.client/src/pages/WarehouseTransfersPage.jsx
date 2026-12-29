@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
+import ListToolbarCount from '../components/ListToolbarCount';
 import useTablePreferences from '../hooks/useTablePreferences';
 import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from '../components/ActionButton';
@@ -541,10 +542,6 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                     <ColumnVisibilityMenu columns={TRANSFER_COLUMNS} hiddenColumns={transferLayout.hiddenColumns} setHiddenColumns={transferLayout.setHiddenColumns} draggedColumn={transferLayout.draggedColumn} setDraggedColumn={transferLayout.setDraggedColumn} />
                 </h2>
                 <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
-                <div style={{ fontSize: '13px', color: '#64748b' }}>
-                    Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{transfers.length}</strong>
-                    {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
-                </div>
             </div>
 
             {error && (
@@ -560,6 +557,10 @@ function WarehouseTransfersPage({ shortcutMap, isShortcutModalOpen, initialEditD
                     <div className="hys-table-actions" role="toolbar" aria-label="Depo transfer tablosu işlemleri">
                         <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('warehouse-transfers.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
                         <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedTransfer)} disabled={!selectedTransfer || !hasPermission('warehouse-transfers.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                        <ListToolbarCount>
+                            Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{transfers.length}</strong>
+                            {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
+                        </ListToolbarCount>
                         <span className="hys-table-actions__hint">
                             Kısayollar: {shortcutMap.NEW_RECORD} (Yeni) · {shortcutMap.EDIT_RECORD} / Çift Tık / Sağ Tık (Düzenle) · {shortcutMap.SAVE_RECORD} (Kaydet) · {shortcutMap.CLOSE_MODAL} (Kapat)
                         </span>

@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from './ActionButton';
+import ListToolbarPortal from './ListToolbarPortal';
 
 export default function ExcelExportButton({
     rows,
@@ -142,6 +143,7 @@ export default function ExcelExportButton({
     if (!hasAnyAction) return null;
 
     return (
+        <ListToolbarPortal>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
             {canExport('excel') && <ActionButton variant="secondary" onClick={exportExcel} title="Excel'e aktar">Excel'e aktar</ActionButton>}
 
@@ -150,5 +152,6 @@ export default function ExcelExportButton({
             {canExport('pdf') && <ActionButton variant="secondary" onClick={exportPdf} title="PDF olarak dışa aktar">PDF olarak dışa aktar</ActionButton>}
             {canPrint && <ActionButton variant="secondary" onClick={print} title="Yazdır">Yazdır</ActionButton>}
         </div>
+        </ListToolbarPortal>
     );
 }

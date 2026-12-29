@@ -75,6 +75,49 @@ test('grouping areas stay separate from the table action toolbar', async () => {
     assert.match(styles, /\.hys-column-grouping-bar\s*\{/);
 });
 
+test('list controls move into the action toolbar and page titles stay hidden', async () => {
+    const portal = await readFile(new URL('./ListToolbarPortal.jsx', import.meta.url), 'utf8');
+    const count = await readFile(new URL('./ListToolbarCount.jsx', import.meta.url), 'utf8');
+    const styles = await readFile(new URL('../index.css', import.meta.url), 'utf8');
+    const countPages = [
+        'AssetCustodiesPage.jsx',
+        'CurrentDefinitionsPage.jsx',
+        'CurrentsPage.jsx',
+        'FinanceMovementsPage.jsx',
+        'FixedAssetsPage.jsx',
+        'ItemMovementsPage.jsx',
+        'ItemsPage.jsx',
+        'MaterialGroupsPage.jsx',
+        'MaterialScopesPage.jsx',
+        'MaterialSubgroupsPage.jsx',
+        'MaterialTypesPage.jsx',
+        'ProgressBillingsPage.jsx',
+        'SalesContractsPage.jsx',
+        'WarehousesPage.jsx',
+        'WarehouseTransfersPage.jsx',
+        'WorkOrderDefinitionsPage.jsx',
+        'WorkOrdersPage.jsx',
+    ];
+
+    assert.match(portal, /querySelector\('\.hys-table-actions'\)/);
+    assert.match(portal, /new MutationObserver/);
+    assert.match(count, /hys-table-count/);
+    assert.match(styles, /\.hys-table-count\s*\{[^}]*flex:\s*0 0 100%/s);
+    assert.match(styles, /\.hys-screen-frame:has\(\.hys-table-actions\)/);
+    assert.match(styles, /\.hys-screen-frame:has\(\.hys-definition-excel-transfer\)/);
+
+    for (const name of countPages) {
+        const page = await readFile(new URL(`../pages/${name}`, import.meta.url), 'utf8');
+        assert.match(page, /<ListToolbarCount/, `${name} must move its row count below the toolbar actions`);
+    }
+
+    for (const name of ['CurrentDefinitionsPage.jsx', 'ExternalConnectionsPage.jsx', 'FinanceStatusDefinitionsPage.jsx', 'FixedAssetsPage.jsx', 'ItemsPage.jsx', 'MaterialGroupsPage.jsx', 'MaterialRecipesPage.jsx', 'MaterialScopesPage.jsx', 'MaterialSubgroupsPage.jsx', 'MaterialTypesPage.jsx', 'SalesContractsPage.jsx', 'WarehousesPage.jsx', 'WorkOrderDefinitionsPage.jsx']) {
+        const page = await readFile(new URL(`../pages/${name}`, import.meta.url), 'utf8');
+        assert.match(page, /<DefinitionExcelTransfer/, `${name} must participate in the shared definition page layout`);
+        assert.match(page, /className="hys-table-actions"/, `${name} must provide the shared actions toolbar`);
+    }
+});
+
 test('global navigation menus stay above full-page editors', async () => {
     const app = await readFile(new URL('../App.jsx', import.meta.url), 'utf8');
     const styles = await readFile(new URL('../index.css', import.meta.url), 'utf8');

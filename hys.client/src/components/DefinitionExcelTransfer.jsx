@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import ListToolbarPortal from './ListToolbarPortal';
 import * as XLSX from 'xlsx';
 import { apiFetch, getApiErrorMessage, readApiJson } from '../apiClient';
 import { hasPermission } from '../auth/permissionAccess';
@@ -592,6 +593,7 @@ export default function DefinitionExcelTransfer({ screenId }) {
     };
 
     return (
+        <ListToolbarPortal>
         <span className="hys-definition-excel-transfer" style={{ display: 'inline-flex', justifyContent: 'flex-end', position: 'relative', padding: 0 }}>
             <div style={{ position: 'relative' }}>
                 <button
@@ -635,6 +637,7 @@ export default function DefinitionExcelTransfer({ screenId }) {
                 </div>
             )}
         </span>
+        </ListToolbarPortal>
     );
 }
 

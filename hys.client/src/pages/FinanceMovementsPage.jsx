@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, getApiErrorMessage, readApiJson } from '../apiClient';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
+import ListToolbarCount from '../components/ListToolbarCount';
 import ExcelExportButton from '../components/ExcelExportButton';
 import GroupedTableRows from '../components/GroupedTableRows';
 import { SortableTh } from '../components/PaginationBar';
@@ -587,6 +588,7 @@ export default function FinanceMovementsPage({ shortcutMap = { NEW_RECORD: 'Ctrl
                 setHiddenColumns={lineLayout.setHiddenColumns}
                 draggedColumn={lineLayout.draggedColumn}
                 setDraggedColumn={lineLayout.setDraggedColumn}
+                portalToToolbar={false}
               />
             </div>
           </div>
@@ -668,10 +670,6 @@ export default function FinanceMovementsPage({ shortcutMap = { NEW_RECORD: 'Ctrl
       </div>
 
       {error && !creating && !editing && <div className="finance-error" role="alert">{error}</div>}
-      <div style={{ display: 'flex', gap: '12px', marginBottom: '10px', color: '#64748b', fontSize: '13px' }}>
-        <span>Filtrelenen: <strong>{visibleRows.length}</strong> / Toplam: <strong>{rows.length}</strong></span>
-        {hasActiveFinanceFilter && <span>Filtre aktif</span>}
-      </div>
       <div className="hys-table-actions" role="toolbar" aria-label="Finans hareketleri tablosu işlemleri">
         {canCreate && <ActionButton action="add" onClick={openNew} disabled={!lookups}>Yeni Hareket</ActionButton>}
         {canUpdate && <ActionButton
@@ -680,6 +678,10 @@ export default function FinanceMovementsPage({ shortcutMap = { NEW_RECORD: 'Ctrl
           disabled={!selected || selected.lines?.some((line) => line.inventoryDetailsRestricted || (line.affectsInventory && !canManageInventory))}
           onClick={() => selected && openEdit(selected)}
         >Düzenle</ActionButton>}
+        <ListToolbarCount>
+          Filtrelenen: <strong>{visibleRows.length}</strong> / Toplam: <strong>{rows.length}</strong>
+          {hasActiveFinanceFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
+        </ListToolbarCount>
       </div>
 
       <ColumnGroupingBar
@@ -810,6 +812,7 @@ export default function FinanceMovementsPage({ shortcutMap = { NEW_RECORD: 'Ctrl
                             setHiddenColumns={lineLayout.setHiddenColumns}
                             draggedColumn={lineLayout.draggedColumn}
                             setDraggedColumn={lineLayout.setDraggedColumn}
+                            portalToToolbar={false}
                           />
                         </div>
                       </div>

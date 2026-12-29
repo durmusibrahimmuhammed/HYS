@@ -223,7 +223,6 @@ function ExternalConnectionsPage() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <DefinitionExcelTransfer screenId="integration-params" />
                         <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
-                        <ActionButton action="add" onClick={openNew} disabled={!hasPermission('integrations.create')}>Yeni Bağlantı</ActionButton>
                     </div>
                 </div>
 
@@ -232,6 +231,10 @@ function ExternalConnectionsPage() {
 
                 <div style={{ ...cardStyle, marginBottom: '14px', background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e3a8a', fontSize: '13px', lineHeight: 1.6 }}>
                     SQL Server kaynak tablolarını listeleyip 50 satıra kadar önizleyebilir, REST API yanıtını inceleyebilirsin. HYS alanlarına eşleştirerek içeri aktarma sonraki adımda eklenecek.
+                </div>
+
+                <div className="hys-table-actions" role="toolbar" aria-label="Bağlantı tanımları işlemleri">
+                    <ActionButton action="add" onClick={openNew} disabled={!hasPermission('integrations.create')}>Yeni Bağlantı</ActionButton>
                 </div>
 
                 {loading ? <div style={cardStyle}>Bağlantı tanımları yükleniyor...</div> : filteredProfiles.length === 0 ? (

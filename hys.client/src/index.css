@@ -229,6 +229,21 @@
     margin-left: auto;
     color: #64748b;
     font-size: 12px;
+    order: 5;
+}
+
+.hys-table-count {
+    flex: 0 0 100%;
+    order: 10;
+    margin-top: -2px;
+    color: #64748b;
+    font-size: 13px;
+    text-align: right;
+}
+
+.hys-screen-frame:has(.hys-table-actions) > :is(div, main, section) > :first-child :is(h1, h2),
+.hys-screen-frame:has(.hys-definition-excel-transfer) > :is(div, main, section) > :first-child :is(h1, h2) {
+    display: none !important;
 }
 
 .hys-page-filter-view {

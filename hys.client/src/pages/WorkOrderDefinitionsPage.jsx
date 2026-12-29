@@ -3,6 +3,7 @@ import { apiFetch, localizeApiMessage } from '../apiClient';
 import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
+import ListToolbarCount from '../components/ListToolbarCount';
 import GroupedTableRows from '../components/GroupedTableRows';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { hasPermission } from '../auth/permissionAccess';
@@ -377,10 +378,6 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                     />
                 </h2>
                 <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
-                <div style={{ fontSize: '13px', color: '#64748b' }}>
-                    Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{definitions.length}</strong>
-                    {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
-                </div>
             </div>
 
             {error && <div role="alert" style={{ padding: '12px', marginBottom: '16px', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '8px' }}>{error}</div>}
@@ -392,6 +389,10 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                     <div className="hys-table-actions" role="toolbar" aria-label="İş emri tanımları tablosu işlemleri">
                         <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('work-orders.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
                         <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedDefinition)} disabled={!selectedDefinition || !hasPermission('work-orders.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                        <ListToolbarCount>
+                            Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{definitions.length}</strong>
+                            {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
+                        </ListToolbarCount>
                         <span className="hys-table-actions__hint">
                             {shortcutMap.NEW_RECORD} (Yeni) · {shortcutMap.EDIT_RECORD} / Çift tık (Düzenle) · {shortcutMap.SAVE_RECORD} (Kaydet)
                         </span>

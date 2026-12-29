@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import ExcelExportButton from '../components/ExcelExportButton';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
+import ListToolbarCount from '../components/ListToolbarCount';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
 import useTablePreferences from '../hooks/useTablePreferences';
@@ -207,13 +208,13 @@ function ProgressBillingsPage() {
                     <ColumnVisibilityMenu columns={COLUMNS} hiddenColumns={hiddenColumns} setHiddenColumns={setHiddenColumns} draggedColumn={draggedColumn} setDraggedColumn={setDraggedColumn} />
                 </h2>
                 <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#64748b', fontSize: '13px' }}><span>Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{documents.length}</strong></span>{hasActiveFilter && <span>Filtre aktif</span>}</div>
             </div>
             {error && <div role="alert" style={{ marginBottom: '12px', padding: '12px', borderRadius: '7px', background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
             {message && <div role="status" style={{ marginBottom: '12px', padding: '12px', borderRadius: '7px', background: '#dcfce7', color: '#166534' }}>{message}</div>}
             <div className="hys-table-actions" role="toolbar" aria-label="Hakediş tablosu işlemleri">
                 <ActionButton action="add" onClick={openNew} disabled={!hasPermission('progress-billings.create') || contracts.filter((contract) => contract.isActive).length === 0}>Yeni Hakediş</ActionButton>
                 <ActionButton action="edit" variant="edit" disabled={!selectedDraft || !hasPermission('progress-billings.update')} onClick={() => selectedDocument && openEdit(selectedDocument)}>Taslağı Düzenle</ActionButton>
+                <ListToolbarCount>Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{documents.length}</strong>{hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}</ListToolbarCount>
                 <button type="button" disabled={!selectedDraft || !hasPermission('progress-billings.approve')} onClick={approveDocument} style={{ padding: '10px 20px', background: selectedDraft ? '#7c3aed' : '#cbd5e1', color: selectedDraft ? '#fff' : '#64748b', border: 0, borderRadius: '6px', fontWeight: 600, cursor: selectedDraft ? 'pointer' : 'not-allowed' }}>✓ Onayla</button>
                 <span className="hys-table-actions__hint">Onaylanan hakediş kilitlenir; fatura ve tahsilat adımı bu kapsamda değildir.</span>
             </div>

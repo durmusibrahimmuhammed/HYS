@@ -3,6 +3,7 @@ import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
+import ListToolbarCount from '../components/ListToolbarCount';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
 import useTablePreferences from '../hooks/useTablePreferences';
@@ -213,16 +214,16 @@ function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+N', EDIT_RECORD: 'C
                         <ColumnVisibilityMenu columns={COLUMNS} hiddenColumns={hiddenColumns} setHiddenColumns={setHiddenColumns} draggedColumn={draggedColumn} setDraggedColumn={setDraggedColumn} />
                     </h2>
                     <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
-                    <div style={{ fontSize: '13px', color: '#64748b' }}>
-                        Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{assets.length}</strong>
-                        {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
-                    </div>
                 </div>
                 {error && <div role="alert" style={{ ...panelStyle, marginBottom: '10px', background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
                 {message && <div role="status" style={{ ...panelStyle, marginBottom: '10px', background: '#dcfce7', color: '#166534' }}>{message}</div>}
                 <div className="hys-table-actions" role="toolbar" aria-label="Demirbaş tablosu işlemleri">
                     <ActionButton action="add" onClick={openNew} disabled={!hasPermission('fixed-assets.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
                     <ActionButton action="edit" variant="edit" onClick={() => selectedAsset && openEdit(selectedAsset)} disabled={!selectedAsset || !hasPermission('fixed-assets.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                    <ListToolbarCount>
+                        Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{assets.length}</strong>
+                        {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
+                    </ListToolbarCount>
                     <span className="hys-table-actions__hint">Satırı seçip düzenleyebilir veya çift tıklayabilirsin.</span>
                 </div>
                 <ColumnGroupingBar columns={COLUMNS} groupKeys={groupKeys} setGroupKeys={setGroupKeys} permissionModule="fixed-assets" />

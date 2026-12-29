@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import ListToolbarPortal from './ListToolbarPortal';
 
-function ColumnVisibilityMenu({ columns, hiddenColumns, setHiddenColumns, draggedColumn, setDraggedColumn }) {
+function ColumnVisibilityMenu({ columns, hiddenColumns, setHiddenColumns, draggedColumn, setDraggedColumn, portalToToolbar = true }) {
     const menuRef = useRef(null);
     const dragStart = useRef(null);
     const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -33,6 +34,7 @@ function ColumnVisibilityMenu({ columns, hiddenColumns, setHiddenColumns, dragge
     };
 
     return (
+        <ListToolbarPortal enabled={portalToToolbar}>
         <details ref={menuRef} style={{ position: 'relative' }}>
             <summary title="Gizli sütunları yönet" style={{ cursor: 'pointer', listStyle: 'none' }}>☷</summary>
             <div
@@ -102,6 +104,7 @@ function ColumnVisibilityMenu({ columns, hiddenColumns, setHiddenColumns, dragge
                 ))}
             </div>
         </details>
+        </ListToolbarPortal>
     );
 }
 

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
+import ListToolbarCount from '../components/ListToolbarCount';
 import useTablePreferences from '../hooks/useTablePreferences';
 import { hasPermission } from '../auth/permissionAccess';
 import useColumnLayout from '../hooks/useColumnLayout';
@@ -829,13 +830,13 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
                     }))}
                 />
 
-                <div style={{ fontSize: '13px', color: '#64748b' }}>
+                <ListToolbarCount>
                     {viewMode === 'movements' ? (
                         <span>Filtrelenen: <strong>{movPaging.totalCount}</strong> / Toplam: <strong>{movements.length}</strong></span>
                     ) : (
                         <span>Filtrelenen: <strong>{balPaging.totalCount}</strong> / Toplam: <strong>{balances.length}</strong></span>
                     )}
-                </div>
+                </ListToolbarCount>
             </div>
 
 

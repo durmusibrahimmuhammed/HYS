@@ -3,6 +3,8 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
+import ListToolbarPortal from '../components/ListToolbarPortal';
+import ListToolbarCount from '../components/ListToolbarCount';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
 import useTablePreferences from '../hooks/useTablePreferences';
@@ -612,18 +614,10 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
 
     return (
         <div className="hys-items-page" style={{ padding: '24px 32px', backgroundColor: '#ffffff', minHeight: 'calc(100vh - 58px)', textAlign: 'left' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
-                <h2
-                    style={{
-                        margin: 0,
-                        fontSize: '20px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '18px',
-                    }}
-                >
-                    Malzeme Kartları &amp; Stok Özeti
-                    <DefinitionExcelTransfer screenId="items" />
+            <div style={{ marginBottom: '12px' }}>
+                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
+            </div>
+            <ListToolbarPortal>
                 <details ref={columnsMenuRef} style={{ position: 'relative' }}>
                     <summary
                         title="Gizli sütunları görmek için aç"
@@ -737,13 +731,8 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                             ))}
                     </div>
                 </details>
-                </h2>
-                <div style={{ fontSize: '13px', color: '#64748b' }}>
-                    Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{items.length}</strong>
-                        {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
-                </div>
-            </div>
-                <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
+            </ListToolbarPortal>
+            <DefinitionExcelTransfer screenId="items" />
 
             {error && (
                 <div style={{ padding: '12px', marginBottom: '16px', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '8px' }}>
@@ -758,6 +747,10 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                     <div className="hys-table-actions" role="toolbar" aria-label="Malzeme tablosu işlemleri">
                         <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('items.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
                         <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedItem)} disabled={!selectedItem || !hasPermission('items.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                        <ListToolbarCount>
+                            Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{items.length}</strong>
+                            {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
+                        </ListToolbarCount>
                         <span className="hys-table-actions__hint">Satıra tek tıkla depo detayı ve hareketler açılır; çift tık düzenler.</span>
                     </div>
                     <ColumnGroupingBar

@@ -5,6 +5,7 @@ import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from '../components/ActionButton';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
+import ListToolbarCount from '../components/ListToolbarCount';
 import GroupedTableRows from '../components/GroupedTableRows';
 import PageFilterView from '../components/PageFilterView';
 import PageViewTabs from '../components/PageViewTabs';
@@ -294,7 +295,7 @@ export default function MaterialScopesPage({ shortcutMap = {}, isShortcutModalOp
                 <div className="hys-table-actions" role="toolbar" aria-label="Kapsam tablosu işlemleri">
                     <ActionButton action="add" onClick={openAdd} disabled={!hasPermission('items.create')}>Ekle ({shortcutMap.NEW_RECORD || 'Ctrl+N'})</ActionButton>
                     <ActionButton action="edit" variant="edit" onClick={() => openEdit(selected)} disabled={!selected || !hasPermission('items.update')}>Düzenle ({shortcutMap.EDIT_RECORD || 'Ctrl+D'})</ActionButton>
-                    <span className="hys-table-actions__hint">Filtrelenen: {totalCount} / Toplam: {rows.length}</span>
+                    <ListToolbarCount>Filtrelenen: {totalCount} / Toplam: {rows.length}</ListToolbarCount>
                 </div>
                 <ColumnGroupingBar permissionModule="items" columns={COLUMNS.map(({ key, label }) => ({ key, label }))} groupKeys={grouping.groupKeys} setGroupKeys={grouping.setGroupKeys} />
                 <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: 8 }}>

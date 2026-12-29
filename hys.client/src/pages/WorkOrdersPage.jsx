@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { apiFetch, localizeApiMessage } from '../apiClient';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
+import ListToolbarCount from '../components/ListToolbarCount';
 import ExcelExportButton from '../components/ExcelExportButton';
 import GroupedTableRows from '../components/GroupedTableRows';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
@@ -314,9 +315,6 @@ function WorkOrdersPage() {
                         draggedColumn={columnLayout.draggedColumn}
                         setDraggedColumn={columnLayout.setDraggedColumn}
                     />
-                    <span style={{ fontSize: '13px', color: '#64748b' }}>
-                        Filtrelenen: <strong>{pagination.totalCount}</strong> / Toplam: <strong>{orders.length}</strong>
-                    </span>
                 </div>
             </div>
 
@@ -342,6 +340,7 @@ function WorkOrdersPage() {
                     <div className="hys-table-actions" role="toolbar" aria-label="İş emirleri tablosu işlemleri">
                         <ActionButton action="add" disabled={!canCreate || !hasStatusDefinitions} onClick={openNew}>Yeni İş Emri</ActionButton>
                         <ActionButton action="edit" variant="edit" disabled={!selectedOrder || !canUpdate} onClick={() => openEdit(selectedOrder)}>Düzenle</ActionButton>
+                        <ListToolbarCount>Filtrelenen: <strong>{pagination.totalCount}</strong> / Toplam: <strong>{orders.length}</strong></ListToolbarCount>
                     </div>
                     <ColumnGroupingBar
                         permissionModule="work-orders"

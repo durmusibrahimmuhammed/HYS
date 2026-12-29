@@ -4,6 +4,7 @@ import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import DefinitionExcelTransfer from '../components/DefinitionExcelTransfer';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
+import ListToolbarCount from '../components/ListToolbarCount';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
 import useTableGrouping from '../hooks/useTableGrouping';
@@ -451,11 +452,6 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
                     />
                 </h2>
                 <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
-                <div style={{ fontSize: '13px', color: '#64748b' }}>
-                    
-                    Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{warehouses.length}</strong>
-                    {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
-                </div>
             </div>
             
             {error && (
@@ -474,6 +470,10 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
                         <span className="hys-table-actions__hint">
                             Kısayollar: {shortcutMap.NEW_RECORD} (Yeni) · {shortcutMap.EDIT_RECORD} / Çift Tık / Sağ Tık (Düzenle) · {shortcutMap.SAVE_RECORD} (Kaydet) · {shortcutMap.CLOSE_MODAL} (Kapat)
                         </span>
+                        <ListToolbarCount>
+                            Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{warehouses.length}</strong>
+                            {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
+                        </ListToolbarCount>
                     </div>
                     <ColumnGroupingBar columns={warehouseColumns} groupKeys={warehouseGrouping.groupKeys} setGroupKeys={warehouseGrouping.setGroupKeys} permissionModule="warehouses" />
                     <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>

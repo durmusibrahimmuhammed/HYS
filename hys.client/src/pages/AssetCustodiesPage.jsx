@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import PaginationBar, { SortableTh } from '../components/PaginationBar';
 import ExcelExportButton from '../components/ExcelExportButton';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
+import ListToolbarCount from '../components/ListToolbarCount';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import GroupedTableRows from '../components/GroupedTableRows';
 import useTablePreferences from '../hooks/useTablePreferences';
@@ -236,8 +237,10 @@ function AssetCustodiesPage() {
                 </h2>
                 <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#64748b' }}>
-                    <span>Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{records.length}</strong></span>
-                    {hasActiveFilter && <span>Filtre aktif</span>}
+                    <ListToolbarCount>
+                        Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{records.length}</strong>
+                        {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
+                    </ListToolbarCount>
                 </div>
             </div>
 
