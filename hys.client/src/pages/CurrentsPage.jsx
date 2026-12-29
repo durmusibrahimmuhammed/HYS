@@ -26,7 +26,7 @@ const fields = [
     { key: 'email', label: 'E-posta', value: (row) => row.email || '-' },
     { key: 'responsibleName', label: 'Sorumlu', value: (row) => row.responsibleName || '-' },
     { key: 'section', label: 'Kısım', value: (row) => row.section || '-' },
-    { key: 'isActive', label: 'Durum', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
+    { key: 'isActive', label: 'Aktif', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
 ];
 const FIELD_KEYS = fields.map((field) => field.key);
 const DEFAULT_WIDTHS = {
@@ -308,7 +308,7 @@ function CurrentsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+N', EDIT_RECORD: 'Ctrl
                                 <textarea maxLength={500} rows={3} value={form.address || ''} onChange={(event) => updateForm('address', event.target.value)} style={{ ...inputStyle, resize: 'vertical' }} />
                             </label>
                         </div>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '14px 0' }}><input type="checkbox" checked={!!form.isActive} onChange={(event) => updateForm('isActive', event.target.checked)} /> Kullanımda</label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '14px 0' }}><input type="checkbox" checked={!!form.isActive} onChange={(event) => updateForm('isActive', event.target.checked)} /> Aktif</label>
                         {error && <div role="alert" style={{ marginBottom: '12px', color: '#b91c1c' }}>{error}</div>}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                             <ActionButton action="cancel" variant="secondary" onClick={() => setModalOpen(false)}>İptal</ActionButton>

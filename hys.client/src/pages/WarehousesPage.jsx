@@ -400,7 +400,7 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
         { key: 'location', label: 'Konum', filterKey: 'location', placeholder: 'İçerir...', cell: (w) => w.location || '-' },
         { key: 'sourceType', label: 'Kaynak', filterKey: 'source', placeholder: 'İçerir...', cell: (w) => SOURCE_LABELS[w.sourceType] || w.sourceType },
         { key: 'externalReferenceId', label: 'Dış Ref', filterKey: 'externalRef', placeholder: 'İçerir...', cell: (w) => w.externalReferenceId || '-' },
-        { key: 'isActive', label: 'Durum', filterKey: 'status', placeholder: 'Aktif/Pasif', cell: (w) => w.isActive ? 'Aktif' : 'Pasif' },
+        { key: 'isActive', label: 'Aktif', filterKey: 'status', placeholder: 'Aktif/Pasif', cell: (w) => w.isActive ? 'Aktif' : 'Pasif' },
     ];
 
     if (isFilterView) {
@@ -636,7 +636,7 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
                             </div>
                             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', cursor: 'pointer', marginTop: '4px' }}>
                                 <input type="checkbox" checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })} />
-                                Depo Aktif
+                                Aktif
                             </label>
 
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>

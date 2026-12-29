@@ -92,6 +92,69 @@ public sealed class RolePermissionTests
     }
 
     [TestMethod]
+    public async Task MaterialCatalogRoutesUseRegisteredItemPermissions()
+    {
+        var permissionCodes = PermissionCatalog.Codes;
+        CollectionAssert.IsSubsetOf(
+            new[] { "items.read", "items.create", "items.update" },
+            permissionCodes);
+
+        var routes = new[]
+        {
+            "/api/material-special-codes",
+            "/api/material-units",
+            "/api/material-unit-prices",
+        };
+        var methods = new[]
+        {
+            (Method: HttpMethods.Get, Permission: "items.read"),
+            (Method: HttpMethods.Post, Permission: "items.create"),
+            (Method: HttpMethods.Put, Permission: "items.update"),
+        };
+
+        foreach (var route in routes)
+        foreach (var (method, permission) in methods)
+        {
+            var calledNext = false;
+            var middleware = new PermissionMiddleware(_ =>
+            {
+                calledNext = true;
+                return Task.CompletedTask;
+            });
+            var context = new DefaultHttpContext();
+            context.Request.Path = route;
+            context.Request.Method = method;
+            context.User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim("permission", permission)],
+                "test"));
+
+            await middleware.InvokeAsync(context);
+
+            Assert.IsTrue(calledNext, $"{method} {route} should use {permission}.");
+            Assert.AreEqual(StatusCodes.Status200OK, context.Response.StatusCode, $"{method} {route}");
+        }
+    }
+
+    [TestMethod]
+    public async Task UnmappedApiRoutesIncludeMethodAndPathInTheError()
+    {
+        var middleware = new PermissionMiddleware(_ => Task.CompletedTask);
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/unmapped";
+        context.Request.Method = HttpMethods.Post;
+        context.User = new ClaimsPrincipal(new ClaimsIdentity([], "test"));
+        context.Response.Body = new MemoryStream();
+
+        await middleware.InvokeAsync(context);
+
+        Assert.AreEqual(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+        context.Response.Body.Position = 0;
+        using var reader = new StreamReader(context.Response.Body);
+        var responseBody = await reader.ReadToEndAsync();
+        StringAssert.Contains(responseBody, "POST /api/unmapped");
+    }
+
+    [TestMethod]
     public async Task FinanceMovementRoutesMapToRegisteredFinancePermissions()
     {
         var permissionCodes = PermissionCatalog.Codes;

@@ -16,7 +16,7 @@ const COLUMNS = [
     { key: 'code', label: 'Kod', value: (row) => row.code },
     { key: 'name', label: 'Durum', value: (row) => row.name },
     { key: 'isDefault', label: 'Varsayılan', value: (row) => row.isDefault ? 'Evet' : 'Hayır' },
-    { key: 'isActive', label: 'Aktif', value: (row) => row.isActive ? 'Evet' : 'Hayır' },
+    { key: 'isActive', label: 'Aktif', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
 ];
 const COLUMN_KEYS = COLUMNS.map((column) => column.key);
 const DEFAULT_WIDTHS = { code: 150, name: 260, isDefault: 130, isActive: 100 };

@@ -14,6 +14,7 @@ import ActionButton from '../components/ActionButton';
 import PageFilterView from '../components/PageFilterView';
 import PageViewTabs from '../components/PageViewTabs';
 const API_URL = 'https://localhost:7027/api/items';
+const MATERIAL_UNITS_URL = 'https://localhost:7027/api/material-units';
 const MOVEMENTS_BY_ITEM_URL = 'https://localhost:7027/api/itemmovements/by-item';
 
 const SOURCE_LABELS = {
@@ -66,6 +67,7 @@ const normalizeCombo = (combo) => (combo || '').trim().toLowerCase();
 
 function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
     const [items, setItems] = useState([]);
+    const [materialUnits, setMaterialUnits] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [selectedId, setSelectedId] = useState(null);
@@ -409,6 +411,22 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
         return () => {
             if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
         };
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        const loadMaterialUnits = async () => {
+            try {
+                const response = await apiFetch(MATERIAL_UNITS_URL);
+                if (!response.ok) throw new Error('Malzeme birimleri yüklenemedi.');
+                const data = await response.json();
+                if (!cancelled) setMaterialUnits(data);
+            } catch (loadError) {
+                if (!cancelled) setError(loadError.message);
+            }
+        };
+        loadMaterialUnits();
+        return () => { cancelled = true; };
     }, []);
 
     // Seçili malzemenin hareketlerini SAYFA SAYFA (Varsayılan 10, Max 100) çek
@@ -1055,16 +1073,12 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                                 <div>
                                     <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Birim *</label>
                                     <select value={formData.unit} onChange={(e) => setFormData({ ...formData, unit: e.target.value })} style={inputStyle}>
-                                        <option value="Adet">Adet</option>
-                                        <option value="Kg">Kg</option>
-                                        <option value="Ton">Ton</option>
-                                        <option value="Metre">Metre</option>
-                                        <option value="m²">m²</option>
-                                        <option value="m³">m³</option>
-                                        <option value="Litre">Litre</option>
-                                        <option value="Kutu">Kutu</option>
-                                        <option value="Paket">Paket</option>
-                                        <option value="Saat">Saat</option>
+                                        {!materialUnits.some((unit) => unit.isActive && unit.name === formData.unit) && (
+                                            <option value={formData.unit}>{formData.unit} (mevcut)</option>
+                                        )}
+                                        {materialUnits.filter((unit) => unit.isActive).map((unit) => (
+                                            <option key={unit.id} value={unit.name}>{unit.name} ({unit.code})</option>
+                                        ))}
                                     </select>
                                 </div>
                             </div>
@@ -1159,11 +1173,18 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                                                         onChange={(event) => setRecipeLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: event.target.value } : item))}
                                                         style={inputStyle}
                                                     />
-                                                    <input
+                                                    <select
                                                         value={line.unit}
                                                         onChange={(event) => setRecipeLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, unit: event.target.value } : item))}
                                                         style={inputStyle}
-                                                    />
+                                                    >
+                                                        {!materialUnits.some((unit) => unit.isActive && unit.name === line.unit) && (
+                                                            <option value={line.unit}>{line.unit} (mevcut)</option>
+                                                        )}
+                                                        {materialUnits.filter((unit) => unit.isActive).map((unit) => (
+                                                            <option key={unit.id} value={unit.name}>{unit.name} ({unit.code})</option>
+                                                        ))}
+                                                    </select>
                                                     <ActionButton
                                                         action="delete"
                                                         variant="danger"

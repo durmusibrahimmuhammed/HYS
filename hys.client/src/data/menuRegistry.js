@@ -11,12 +11,12 @@ export const MATERIAL_DEFINITION_SCREENS = [
     { id: 'material-scopes', label: '03 Kapsam Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['kapsam listesi', 'kapsam tanımları'] },
     { id: 'material-groups', label: '04 Grup Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['grup listesi', 'malzeme grupları', 'malzeme grup tanımları'] },
     { id: 'material-subgroups', label: '05 Alt Grup Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['alt grup listesi', 'alt gruplar', 'malzeme alt grupları'] },
-    { id: 'material-special-codes', label: '06 ÖzelKod Tanımları', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['özel kod tanımları', 'özel kod'] },
+    { id: 'material-special-codes', label: '06 ÖzelKod Tanımları', permission: 'items.menu', ready: true, favorite: true, aliases: ['özel kod tanımları', 'özel kod'] },
     { id: 'material-recipes', label: '07 Reçete Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['reçete listesi', 'malzeme reçeteleri'] },
     { id: 'material-types', label: '08 Malzeme Türü Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['malzeme türleri', 'malzeme türü'] },
-    { id: 'material-units', label: '10 Birim Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['birim listesi', 'birimler'] },
-    { id: 'currency-units', label: '11 Para Birim Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['para birimleri', 'para birimi'] },
-    { id: 'material-unit-prices', label: '13 Malzeme Birim Fiyat Listesi', permission: 'items.menu', ready: false, phase: 'Planlandı', aliases: ['malzeme birim fiyat', 'birim fiyat listesi'] },
+    { id: 'material-units', label: '10 Birim Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['birim listesi', 'birimler'] },
+    { id: 'currency-units', label: '11 Para Birim Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['para birimleri', 'para birimi'] },
+    { id: 'material-unit-prices', label: '13 Malzeme Birim Fiyat Listesi', permission: 'items.menu', ready: true, favorite: true, aliases: ['malzeme birim fiyat', 'birim fiyat listesi'] },
 ];
 
 export const MATERIAL_REPORT_SCREENS = [

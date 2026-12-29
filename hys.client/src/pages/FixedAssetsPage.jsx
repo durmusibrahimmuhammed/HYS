@@ -38,7 +38,7 @@ const COLUMNS = [
     { key: 'currentDepartment', label: 'Zimmetli Birim', value: (row) => row.currentDepartment || '-' },
     { key: 'purchaseDate', label: 'Alış Tarihi', value: (row) => row.purchaseDate ? new Date(row.purchaseDate).toLocaleDateString('tr-TR') : '-' },
     { key: 'purchaseCost', label: 'Alış Bedeli', value: (row) => row.purchaseCost == null ? '-' : Number(row.purchaseCost).toLocaleString('tr-TR', { minimumFractionDigits: 2 }) },
-    { key: 'isActive', label: 'Durum', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
+    { key: 'isActive', label: 'Aktif', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
 ];
 const EMPTY = { code: '', name: '', category: 'Genel', brand: '', model: '', serialNumber: '', plateNumber: '', ownerName: '', currentId: '', chassisNumber: '', engineNumber: '', color: '', responsibleName: '', responsiblePhone: '', requiresMaintenance: false, purchaseDate: '', purchaseCost: '', description: '', isActive: true };
 const FILTER_KEYS = { id: 'id', code: 'code', name: 'name', category: 'category', brand: 'brand', model: 'model', serialNumber: 'serialNumber', plateNumber: 'plateNumber', ownerName: 'ownerName', chassisNumber: 'chassisNumber', engineNumber: 'engineNumber', color: 'color', responsibleName: 'responsibleName', responsiblePhone: 'responsiblePhone', requiresMaintenance: 'requiresMaintenance', custodyStatus: 'custodyStatus', currentRecipientName: 'currentRecipientName', currentDepartment: 'currentDepartment', purchaseDate: 'purchaseDate', purchaseCost: 'purchaseCost', isActive: 'status' };

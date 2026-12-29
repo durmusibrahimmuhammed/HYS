@@ -7,7 +7,7 @@ test('material group screen is routed and requires a linked scope', () => {
     const page = fs.readFileSync(new URL('./MaterialGroupsPage.jsx', import.meta.url), 'utf8');
 
     assert.match(app, /activePage === 'material-groups'.*MaterialGroupsPage/s);
-    for (const label of ['ID', 'Kodu', 'Tanımı', 'Kapsam', 'Statü']) {
+    for (const label of ['ID', 'Kodu', 'Tanımı', 'Kapsam', 'Aktif']) {
         assert.ok(page.includes(`label: '${label}'`) || page.includes(`>${label}<`), `${label} field is shown`);
     }
     assert.match(page, /<select required value={form\.materialScopeId}/);

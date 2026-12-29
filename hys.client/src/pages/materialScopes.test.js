@@ -7,7 +7,7 @@ test('material scope screen is routed and exposes scope fields', () => {
     const page = fs.readFileSync(new URL('./MaterialScopesPage.jsx', import.meta.url), 'utf8');
 
     assert.match(app, /activePage === 'material-scopes'.*MaterialScopesPage/s);
-    for (const label of ['ID', 'Kodu', 'Tanımı', 'Statü']) {
+    for (const label of ['ID', 'Kodu', 'Tanımı', 'Aktif']) {
         assert.ok(page.includes(`label: '${label}'`) || page.includes(`>${label}<`), `${label} field is shown`);
     }
 });

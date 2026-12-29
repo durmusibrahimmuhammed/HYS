@@ -118,6 +118,45 @@ test('list controls move into the action toolbar and page titles stay hidden', a
     }
 });
 
+test('work-order definition tools stay visible beside edit actions', async () => {
+    const page = await readFile(new URL('../pages/WorkOrderDefinitionsPage.jsx', import.meta.url), 'utf8');
+    const toolbarIndex = page.indexOf('className="hys-table-actions"');
+    const editActionIndex = page.indexOf('<ActionButton action="edit"');
+    const excelIndex = page.indexOf('<DefinitionExcelTransfer');
+    const columnsIndex = page.indexOf('<ColumnVisibilityMenu');
+    const groupingIndex = page.indexOf('<ColumnGroupingBar');
+
+    assert.ok(toolbarIndex >= 0 && editActionIndex > toolbarIndex);
+    assert.ok(excelIndex > editActionIndex && columnsIndex > excelIndex);
+    assert.ok(groupingIndex > columnsIndex, 'Excel and column visibility controls must precede grouping and the table');
+});
+
+test('active status is consistently labeled Aktif across definition screens', async () => {
+    const pages = [
+        'CurrentDefinitionsPage.jsx',
+        'CurrentsPage.jsx',
+        'FinanceStatusDefinitionsPage.jsx',
+        'FixedAssetsPage.jsx',
+        'MaterialCatalogPage.jsx',
+        'MaterialGroupsPage.jsx',
+        'MaterialScopesPage.jsx',
+        'MaterialSubgroupsPage.jsx',
+        'MaterialTypesPage.jsx',
+        'SalesContractsPage.jsx',
+        'WarehousesPage.jsx',
+        'WorkOrderDefinitionsPage.jsx',
+    ];
+
+    for (const name of pages) {
+        const page = await readFile(new URL(`../pages/${name}`, import.meta.url), 'utf8');
+        assert.match(page, /key: 'isActive',[\s\S]{0,100}label: 'Aktif'/, `${name} must label the active field "Aktif"`);
+    }
+
+    const externalConnections = await readFile(new URL('../pages/ExternalConnectionsPage.jsx', import.meta.url), 'utf8');
+    assert.match(externalConnections, /className="hys-page-filter-field">Aktif<select/);
+    assert.match(externalConnections, /\/>\s*Aktif<\/label>/);
+});
+
 test('global navigation menus stay above full-page editors', async () => {
     const app = await readFile(new URL('../App.jsx', import.meta.url), 'utf8');
     const styles = await readFile(new URL('../index.css', import.meta.url), 'utf8');

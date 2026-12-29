@@ -23,6 +23,9 @@ namespace HYS.Data
         public DbSet<MaterialScope> MaterialScopes { get; set; }
         public DbSet<MaterialGroup> MaterialGroups { get; set; }
         public DbSet<MaterialSubgroup> MaterialSubgroups { get; set; }
+        public DbSet<MaterialSpecialCode> MaterialSpecialCodes { get; set; }
+        public DbSet<MaterialUnit> MaterialUnits { get; set; }
+        public DbSet<MaterialUnitPrice> MaterialUnitPrices { get; set; }
         public DbSet<MaterialRecipe> MaterialRecipes { get; set; }
         public DbSet<MaterialRecipeLine> MaterialRecipeLines { get; set; }
         public DbSet<ShortcutSetting> ShortcutSettings { get; set; }
@@ -189,6 +192,25 @@ namespace HYS.Data
             modelBuilder.Entity<MaterialType>()
                 .HasIndex(item => item.Code)
                 .IsUnique();
+            modelBuilder.Entity<MaterialSpecialCode>()
+                .HasIndex(item => new { item.GroupCode, item.Code })
+                .IsUnique();
+            modelBuilder.Entity<MaterialUnit>()
+                .HasIndex(item => item.Code)
+                .IsUnique();
+            modelBuilder.Entity<MaterialUnitPrice>()
+                .HasIndex(price => new { price.ItemId, price.MaterialUnitId, price.CurrencyCode })
+                .IsUnique();
+            modelBuilder.Entity<MaterialUnitPrice>()
+                .HasOne(price => price.Item)
+                .WithMany()
+                .HasForeignKey(price => price.ItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<MaterialUnitPrice>()
+                .HasOne(price => price.MaterialUnit)
+                .WithMany()
+                .HasForeignKey(price => price.MaterialUnitId)
+                .OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<MaterialScope>()
                 .HasIndex(scope => scope.Code)
                 .IsUnique();

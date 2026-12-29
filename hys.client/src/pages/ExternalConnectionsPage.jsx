@@ -207,7 +207,7 @@ function ExternalConnectionsPage() {
             >
                 <label className="hys-page-filter-field">Bağlantı adı<input value={filters.name} onChange={(event) => setFilters((current) => ({ ...current, name: event.target.value }))} /></label>
                 <label className="hys-page-filter-field">Bağlantı türü<select value={filters.type} onChange={(event) => setFilters((current) => ({ ...current, type: event.target.value }))}><option value="">Tümü</option><option value="SqlServer">SQL Server</option><option value="RestApi">REST API</option></select></label>
-                <label className="hys-page-filter-field">Durum<select value={filters.status} onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}><option value="">Tümü</option><option value="active">Aktif</option><option value="inactive">Pasif</option></select></label>
+                <label className="hys-page-filter-field">Aktif<select value={filters.status} onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}><option value="">Tümü</option><option value="active">Aktif</option><option value="inactive">Pasif</option></select></label>
             </PageFilterView>
         );
     }
@@ -342,7 +342,7 @@ function ExternalConnectionsPage() {
                             </>
                         )}
 
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '10px 0 18px', fontSize: '13px' }}><input type="checkbox" checked={form.isActive} onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked }))} /> Bağlantı aktif</label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '10px 0 18px', fontSize: '13px' }}><input type="checkbox" checked={form.isActive} onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked }))} /> Aktif</label>
                         {error && <div role="alert" style={{ padding: '9px', marginBottom: '12px', borderRadius: '6px', background: '#fee2e2', color: '#991b1b', fontSize: '13px' }}>{error}</div>}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                             <ActionButton action="cancel" variant="secondary" onClick={() => setIsEditorOpen(false)}>İptal</ActionButton>

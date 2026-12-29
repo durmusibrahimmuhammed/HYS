@@ -6,6 +6,7 @@ import { hasPermission } from '../auth/permissionAccess';
 
 const RECIPES_URL = 'https://localhost:7027/api/material-recipes';
 const ITEMS_URL = 'https://localhost:7027/api/items';
+const MATERIAL_UNITS_URL = 'https://localhost:7027/api/material-units';
 
 const emptyForm = {
     outputItemId: '',
@@ -23,6 +24,7 @@ function isRecipeOutputCategory(category) {
 export default function MaterialRecipesPage({ shortcutMap = { NEW_RECORD: 'Ctrl+A', EDIT_RECORD: 'Ctrl+D' } }) {
     const [recipes, setRecipes] = useState([]);
     const [items, setItems] = useState([]);
+    const [units, setUnits] = useState([]);
     const [selectedId, setSelectedId] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -42,18 +44,22 @@ export default function MaterialRecipesPage({ shortcutMap = { NEW_RECORD: 'Ctrl+
         setLoading(true);
         setError('');
         try {
-            const [recipeResponse, itemResponse] = await Promise.all([
+            const [recipeResponse, itemResponse, unitResponse] = await Promise.all([
                 apiFetch(RECIPES_URL),
                 apiFetch(ITEMS_URL),
+                apiFetch(MATERIAL_UNITS_URL),
             ]);
-            const [recipeData, itemData] = await Promise.all([
+            const [recipeData, itemData, unitData] = await Promise.all([
                 readApiJson(recipeResponse, 'Reçeteler yüklenemedi.'),
                 readApiJson(itemResponse, 'Malzemeler yüklenemedi.'),
+                readApiJson(unitResponse, 'Malzeme birimleri yüklenemedi.'),
             ]);
             if (!recipeResponse.ok) throw new Error(getApiErrorMessage(recipeData, 'Reçeteler yüklenemedi.', recipeResponse.status));
             if (!itemResponse.ok) throw new Error(getApiErrorMessage(itemData, 'Malzemeler yüklenemedi.', itemResponse.status));
+            if (!unitResponse.ok) throw new Error(getApiErrorMessage(unitData, 'Malzeme birimleri yüklenemedi.', unitResponse.status));
             setRecipes(recipeData);
             setItems(itemData);
+            setUnits(unitData);
         } catch (loadError) {
             setError(loadError.message);
         } finally {
@@ -95,7 +101,7 @@ export default function MaterialRecipesPage({ shortcutMap = { NEW_RECORD: 'Ctrl+
     const addLine = () => {
         setForm((current) => ({
             ...current,
-            lines: [...current.lines, { componentItemId: '', quantity: '1', unit: 'Adet' }],
+            lines: [...current.lines, { componentItemId: '', quantity: '1', unit: units.find((unit) => unit.isActive)?.name || 'Adet' }],
         }));
     };
 
@@ -217,7 +223,10 @@ export default function MaterialRecipesPage({ shortcutMap = { NEW_RECORD: 'Ctrl+
                                                 </select>
                                             </td>
                                             <td style={{ padding: '6px' }}><input required type="number" min="0.000001" step="0.000001" value={line.quantity} onChange={(event) => updateLine(index, 'quantity', event.target.value)} /></td>
-                                            <td style={{ padding: '6px' }}><input value={line.unit} onChange={(event) => updateLine(index, 'unit', event.target.value)} /></td>
+                                            <td style={{ padding: '6px' }}><select value={line.unit} onChange={(event) => updateLine(index, 'unit', event.target.value)}>
+                                                {!units.some((unit) => unit.isActive && unit.name === line.unit) && <option value={line.unit}>{line.unit} (mevcut)</option>}
+                                                {units.filter((unit) => unit.isActive).map((unit) => <option key={unit.id} value={unit.name}>{unit.name} ({unit.code})</option>)}
+                                            </select></td>
                                             <td style={{ padding: '6px' }}><ActionButton action="delete" variant="danger" onClick={() => setForm((current) => ({ ...current, lines: current.lines.filter((_, lineIndex) => lineIndex !== index) }))}>Sil</ActionButton></td>
                                         </tr>
                                     ))}

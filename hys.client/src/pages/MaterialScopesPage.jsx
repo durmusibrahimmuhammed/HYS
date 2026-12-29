@@ -20,7 +20,7 @@ const COLUMNS = [
     { key: 'id', label: 'ID', filterKey: 'id', value: (row) => row.id },
     { key: 'code', label: 'Kodu', filterKey: 'code', value: (row) => row.code },
     { key: 'name', label: 'Tanımı', filterKey: 'name', value: (row) => row.name },
-    { key: 'isActive', label: 'Statü', filterKey: 'status', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
+    { key: 'isActive', label: 'Aktif', filterKey: 'status', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
 ];
 const EMPTY_FORM = { code: '', name: '', isActive: true };
 const INPUT_STYLE = {

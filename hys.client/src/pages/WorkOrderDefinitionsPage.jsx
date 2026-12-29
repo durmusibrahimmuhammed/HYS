@@ -23,10 +23,10 @@ const columns = [
     { key: 'name', label: 'Tanım', filterKey: 'name', placeholder: 'İçerir...', value: (row) => row.name },
     {
         key: 'isActive',
-        label: 'Durum',
+        label: 'Aktif',
         filterKey: 'status',
         placeholder: 'Aktif/Pasif',
-        value: (row) => row.isActive ? 'Kullanımda' : 'Kullanım dışı',
+        value: (row) => row.isActive ? 'Aktif' : 'Pasif',
     },
 ];
 
@@ -263,7 +263,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
             id: definition.id,
             code: definition.code,
             name: definition.name,
-            status: definition.isActive ? 'Kullanımda Aktif' : 'Kullanım dışı Pasif',
+            status: definition.isActive ? 'Aktif' : 'Pasif',
         };
         return Object.entries(filters).every(([key, filter]) =>
             String(values[key] ?? '')
@@ -356,8 +356,8 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                     <input value={filters.name} onChange={(event) => handleFilterChange('name', event.target.value)} />
                 </label>
                 <label className="hys-page-filter-field">
-                    Durum
-                    <input value={filters.status} onChange={(event) => handleFilterChange('status', event.target.value)} placeholder="Kullanımda / Kullanım dışı" />
+                    Aktif
+                    <input value={filters.status} onChange={(event) => handleFilterChange('status', event.target.value)} placeholder="Aktif / Pasif" />
                 </label>
             </PageFilterView>
         );
@@ -368,14 +368,6 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0, fontSize: '20px', display: 'flex', alignItems: 'center', gap: '18px' }}>
                     {title}
-                    <DefinitionExcelTransfer screenId={definitionScreenId} />
-                    <ColumnVisibilityMenu
-                        columns={columns.map(({ key, label }) => ({ key, label }))}
-                        hiddenColumns={hiddenColumns}
-                        setHiddenColumns={setHiddenColumns}
-                        draggedColumn={draggedColumn}
-                        setDraggedColumn={setDraggedColumn}
-                    />
                 </h2>
                 <PageViewTabs activeView="list" onChange={(view) => setIsFilterView(view === 'filters')} />
             </div>
@@ -389,6 +381,14 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                     <div className="hys-table-actions" role="toolbar" aria-label="İş emri tanımları tablosu işlemleri">
                         <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('work-orders.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
                         <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedDefinition)} disabled={!selectedDefinition || !hasPermission('work-orders.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                        <DefinitionExcelTransfer screenId={definitionScreenId} />
+                        <ColumnVisibilityMenu
+                            columns={columns.map(({ key, label }) => ({ key, label }))}
+                            hiddenColumns={hiddenColumns}
+                            setHiddenColumns={setHiddenColumns}
+                            draggedColumn={draggedColumn}
+                            setDraggedColumn={setDraggedColumn}
+                        />
                         <ListToolbarCount>
                             Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{definitions.length}</strong>
                             {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
@@ -439,7 +439,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                                         rows={tableRows}
                                         groupKeys={activeGroupKeys}
                                         columns={columns}
-                                        getGroupValue={(row, key) => key === 'isActive' ? (row.isActive ? 'Kullanımda' : 'Kullanım dışı') : row[key]}
+                                        getGroupValue={(row, key) => key === 'isActive' ? (row.isActive ? 'Aktif' : 'Pasif') : row[key]}
                                         colSpan={visibleColumns.length}
                                         renderRow={(definition) => {
                                             const isSelected = definition.id === selectedId;
@@ -505,7 +505,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                             </div>
                             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
                                 <input type="checkbox" checked={formData.isActive} onChange={(event) => setFormData((current) => ({ ...current, isActive: event.target.checked }))} />
-                                Kullanımda
+                                Aktif
                             </label>
                             {error && <div role="alert" style={{ padding: '10px', borderRadius: '7px', backgroundColor: '#fef2f2', color: '#b91c1c', fontSize: '13px' }}>{error}</div>}
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>

@@ -26,7 +26,7 @@ const columns = [
     { key: 'id', label: 'ID', value: (row) => row.id },
     { key: 'code', label: 'Kod', value: (row) => row.code },
     { key: 'name', label: 'Tanım', value: (row) => row.name },
-    { key: 'isActive', label: 'Durum', value: (row) => row.isActive ? 'Kullanımda' : 'Kullanım dışı' },
+    { key: 'isActive', label: 'Aktif', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
 ];
 const COLUMN_KEYS = columns.map((column) => column.key);
 const DEFAULT_WIDTHS = { id: 90, code: 150, name: 240, isActive: 150 };
@@ -84,7 +84,7 @@ function CurrentDefinitionsPage() {
     const filteredRows = useMemo(() => {
         const needle = filter.trim().toLocaleLowerCase('tr-TR');
         return definitions.filter((definition) => definition.kind === activeKind && (!needle || [
-            definition.code, definition.name, definition.isActive ? 'kullanımda' : 'kullanım dışı',
+            definition.code, definition.name, definition.isActive ? 'aktif' : 'pasif',
         ].some((value) => String(value).toLocaleLowerCase('tr-TR').includes(needle))));
     }, [activeKind, definitions, filter]);
     const sortedRows = useMemo(() => sortRows(filteredRows, sortConfig, (row, key) => {
@@ -256,7 +256,7 @@ function CurrentDefinitionsPage() {
                         <label style={{ display: 'block', marginTop: '12px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>Tanım *
                             <input required maxLength={150} value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} style={inputStyle} />
                         </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '14px 0' }}><input type="checkbox" checked={!!form.isActive} onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked }))} /> Kullanımda</label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '14px 0' }}><input type="checkbox" checked={!!form.isActive} onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked }))} /> Aktif</label>
                         {error && <div role="alert" style={{ marginBottom: '12px', color: '#b91c1c' }}>{error}</div>}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                             <ActionButton action="cancel" variant="secondary" onClick={() => setModalOpen(false)}>İptal</ActionButton>

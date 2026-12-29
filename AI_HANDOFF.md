@@ -4,6 +4,37 @@
 
 Bu bolum en guncel durumdur; asagidaki daha eski Finance/aktif is/yerel durum notlariyla celiski varsa bu bolumu esas al. Bu tarihte tamamlanan degisiklikler:
 
+### Malzeme tanimlari
+
+- Malzeme Yonetimi icin `06 OzelKod Tanimlari`, `10 Birim Listesi`, `11 Para Birim Listesi` ve `13 Malzeme Birim Fiyat Listesi` ekranlari tamamlandi. Malzeme Raporlari planli kaldi.
+- Yeni API'ler `api/material-special-codes`, `api/material-units` ve `api/material-unit-prices` altindadir; listeleme/ekleme/duzenleme akislari ve sunucu tarafli referans/tekrar kontrolleri bulunur. Silme yerine `IsActive` ile pasife alma kullanilir.
+- Ozel kod benzersizligi `(GroupCode, Code)`, birim benzersizligi `Code`, fiyat benzersizligi `(ItemId, MaterialUnitId, CurrencyCode)` ile korunur. Para birimleri yeni tablo yerine mevcut `FinanceDefinition` `currency` turunu kullanir. Fiyatlarda tarihsel gecerlilik araligi yoktur.
+- Malzeme karti ve recete birim secimleri aktif Malzeme Birimi tanimlarini kullanir; mevcut eski birim metinleri uyumluluk icin korunur.
+- Ortak `MaterialCatalogPage` CRUD/liste ekranlari, menu/rotalar ve dort ekran icin Excel sablonu/disari aktarma/yukleme eslestirmeleri eklendi.
+- Ana dosyalar: `HYS/Models/MaterialCatalog.cs`, `HYS/Controllers/MaterialCatalogController.cs`, `HYS/Data/AppDbContext.cs`, `HYS/Migrations/20261229172646_AddMaterialCatalogDefinitions.cs`, `HYS.Tests/MaterialCatalogControllerTests.cs`, `hys.client/src/pages/MaterialCatalogPage.jsx`, `hys.client/src/components/DefinitionExcelTransfer.jsx`, `hys.client/src/data/menuRegistry.js`, `hys.client/src/pages/ItemsPage.jsx` ve `hys.client/src/pages/MaterialRecipesPage.jsx`.
+- Dogrulama: .NET Release testleri 45/45, istemci testleri 57/57; istemci lint ve production build basarili. Vite mevcut buyuk bundle uyarisi veriyor. EF migration scaffold edildi ve kullanici onayiyla yerel veritabanina uygulandi.
+- Bu malzeme tanimlari kapsamindaki kod degisiklikleri commit/push edilmedi. Yerel DB'ye migration uygulama veya commit/push yapma; kullanici istemedikce.
+
+### Is Emri tanimlari arac cubugu
+
+- Bes mevcut Is Emri taniminda (Durum, Oncelik, Tur, Is Tipi, Bekleme Nedeni) Excel ve sutun gorunurlugu kontrolleri gizlenen `h2` basliginin icindeydi; ortak baslik CSS'i nedeniyle kontroller gorunmuyordu.
+- `WorkOrderDefinitionsPage.jsx` icinde iki kontrol Ekle/Duzenle aksiyonlarinin yanindaki `hys-table-actions` arac cubuguna tasindi. Filtrelenen/toplam sayaci portal araciligiyla alt satirda kalir.
+- `pageLayout.test.js` konum icin regresyon testi icerir. Dogrulama: istemci testleri 57/57, lint ve production build basarili; Vite bundle boyutu uyarisi suruyor.
+- Bu UI duzeltmesi commit/push edilmedi.
+
+### Malzeme birimleri calisma zamani
+
+- Rapor: "Malzeme birimleri yuklenemedi." hatasinin nedeni `20261229172646_AddMaterialCatalogDefinitions` migration'inin yerel veritabaninda pending olmasiydi.
+- Kullanici onayiyle migration uygulandi; migration listesinde `20261229172646_AddMaterialCatalogDefinitions` artık applied olarak gorunuyor.
+- `PermissionMiddleware` artik `material-special-codes`, `material-units` ve `material-unit-prices` endpoint'lerini mevcut `items.read/create/update` izinlerine esliyor. Oncesinde istekler gerekli izni bulamayip 403 aliyordu.
+- Is Emri, Malzeme, Cari, Ambar, Demirbas, Satis/Sozlesme, Finans Durumlari ve ERP/API tanim ekranlarindaki aktif alanin gorunen etiketi `Aktif` olarak esitlendi.
+- Birim Listesi tablo/formu ID, Kodu, Tanimi ve Aktif alanlarina indirildi. ID otomatik atanir; Sembol ve Ondalik Basamak UI/Excel sablonundan kaldirildi, API uyumlulugu icin kayitta varsayilan degerler kullanilir.
+- Izin degisikligi sonrasi API Debug surumu yeniden baslatildi. `/api/auth/status` 200, `/api/material-units` kimliksiz istekte beklenen 401 donuyor; middleware regresyon testi tum uc endpoint'in GET/POST/PUT icin items izinlerini kabul ettigini dogruluyor.
+- Eslesmeyen API izin hatasi artik HTTP metodu ve yolu (`METHOD /api/path`) mesajina ekliyor. Boylece UI'da 403 surerse, kullanicinin tam istek yolunu gormek mumkun olacak; authenticated UI istegiyle henuz yeniden denenmedi.
+- Son dogrulama: .NET Release testleri 45/45, istemci testleri 57/57; istemci lint ve production build basarili. Build'de bilinen buyuk bundle uyarisi var.
+- `CM` / `Santimetre` istegi bu oturumda eklenmedi; birim POST'u gecerli oturum ve `items.create` izni ister. Canli API route eslemesi duzeltildi ve test edildi; kimliksiz probe beklenen 401'i dondu.
+- AI/Gemini durumu: `api/aiassistant/status` configured=true ve model `gemini-3.8-flash` donuyor. Gemini'ye JSON HTTP istegi gonderiliyor, ancak response JSON formatina zorlanmiyor ve sohbetlerden kalici ogrenme/kayit yok. Gemini'nin system instruction'i kayit CRUD'u yasakliyor; stok ozeti icin salt-okunur tool var. AI panelindeki bazi yerel komutlar Gemini disinda tipli taslak/onay akislariyla calisir; malzeme birimi ekleme komutu yok. Yeni CRUD icin onerilen mimari: izinli islem semasi, sunucu dogrulamasi, `items.create` kontrolu ve kullanici onayi; genel serbest API calistirmasi degil.
+
 ### Finans hareketleri, durum tanimlari ve ortak liste/filtre UX'i
 
 - `5ed2310 Standardize list table layouts and finance calculations`: ortak liste tablosu duzenleri ve finans hesaplamalari standardize edildi.

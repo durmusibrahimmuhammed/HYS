@@ -22,7 +22,7 @@ const COLUMNS = [
     { key: 'code', label: 'Kodu', filterKey: 'code', value: (row) => row.code },
     { key: 'name', label: 'Tanımı', filterKey: 'name', value: (row) => row.name },
     { key: 'materialScope', label: 'Kapsam', filterKey: 'scope', value: (row) => `${row.scopeCode} - ${row.scopeName}` },
-    { key: 'isActive', label: 'Statü', filterKey: 'status', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
+    { key: 'isActive', label: 'Aktif', filterKey: 'status', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
 ];
 const EMPTY_FORM = { code: '', name: '', isActive: true, materialScopeId: '' };
 const INPUT_STYLE = {

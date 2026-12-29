@@ -1177,6 +1177,40 @@ namespace HYS.Migrations
                     b.ToTable("MaterialScopes");
                 });
 
+            modelBuilder.Entity("HYS.Models.MaterialSpecialCode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("GroupCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupCode", "Code")
+                        .IsUnique();
+
+                    b.ToTable("MaterialSpecialCodes");
+                });
+
             modelBuilder.Entity("HYS.Models.MaterialSubgroup", b =>
                 {
                     b.Property<int>("Id")
@@ -1241,6 +1275,77 @@ namespace HYS.Migrations
                         .IsUnique();
 
                     b.ToTable("MaterialTypes");
+                });
+
+            modelBuilder.Entity("HYS.Models.MaterialUnit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("DecimalPlaces")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Symbol")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("MaterialUnits");
+                });
+
+            modelBuilder.Entity("HYS.Models.MaterialUnitPrice", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaterialUnitId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialUnitId");
+
+                    b.HasIndex("ItemId", "MaterialUnitId", "CurrencyCode")
+                        .IsUnique();
+
+                    b.ToTable("MaterialUnitPrices");
                 });
 
             modelBuilder.Entity("HYS.Models.ProgressBilling", b =>
@@ -1946,6 +2051,25 @@ namespace HYS.Migrations
                         .IsRequired();
 
                     b.Navigation("MaterialGroup");
+                });
+
+            modelBuilder.Entity("HYS.Models.MaterialUnitPrice", b =>
+                {
+                    b.HasOne("HYS.Models.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HYS.Models.MaterialUnit", "MaterialUnit")
+                        .WithMany()
+                        .HasForeignKey("MaterialUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("MaterialUnit");
                 });
 
             modelBuilder.Entity("HYS.Models.ProgressBilling", b =>

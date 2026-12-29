@@ -43,3 +43,20 @@ test('definition screens expose the shared Excel template and upload workflow', 
     assert.match(component, /field\.required/);
     assert.match(component, /seen\.has\(key\)/);
 });
+
+test('material unit definitions use only the shared ID, code, name, and status fields', async () => {
+    const component = await readFile(new URL('./DefinitionExcelTransfer.jsx', import.meta.url), 'utf8');
+    const page = await readFile(new URL('../pages/MaterialCatalogPage.jsx', import.meta.url), 'utf8');
+    const unitConfig = page.split("'material-units': {")[1]?.split("'currency-units': {")[0];
+    const excelUnitConfig = component.split("'material-units': {")[1]?.split("'currency-units': {")[0];
+
+    assert.ok(unitConfig);
+    assert.match(unitConfig, /key: 'id', label: 'ID'/);
+    assert.match(unitConfig, /key: 'code', label: 'Kodu'/);
+    assert.match(unitConfig, /key: 'name', label: 'Tanımı'/);
+    assert.match(unitConfig, /key: 'isActive', label: 'Aktif'/);
+    assert.doesNotMatch(unitConfig, /symbol|decimalPlaces/);
+    assert.match(page, /ID\s*<input readOnly value=\{editingId \?\? 'Kaydedince atanır'\}/);
+    assert.match(excelUnitConfig, /fields: fields\(\['code', 'Kodu', true\], \['name', 'Tanımı', true\], \['isActive', 'Aktif/);
+    assert.doesNotMatch(excelUnitConfig, /symbol|decimalPlaces/);
+});

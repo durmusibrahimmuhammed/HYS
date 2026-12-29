@@ -50,7 +50,7 @@ test('Menu layout preference resolves top and side modes', () => {
     assert.equal(resolveMenuLayout(null), 'top');
 });
 
-test('Malzeme definitions expose the implemented Ambar, Kapsam, Grup, and Malzeme Türü screens', () => {
+test('Malzeme definitions expose implemented list screens and keep reports planned', () => {
     const malzeme = MENU_TREE.find((group) => group.key === 'malzeme');
     const reports = malzeme.children.find((child) => child.key === 'malzeme-raporlar');
 
@@ -69,7 +69,11 @@ test('Malzeme definitions expose the implemented Ambar, Kapsam, Grup, and Malzem
     assert.equal(materialSubgroups.ready, true);
     const materialRecipes = MATERIAL_DEFINITION_SCREENS.find((screen) => screen.id === 'material-recipes');
     assert.equal(materialRecipes.ready, true);
-    assert.equal(MATERIAL_DEFINITION_SCREENS.filter((screen) => screen.ready).length, 6);
+    for (const screenId of ['material-special-codes', 'material-units', 'currency-units', 'material-unit-prices']) {
+        assert.equal(MATERIAL_DEFINITION_SCREENS.find((screen) => screen.id === screenId)?.ready, true);
+    }
+    assert.equal(MATERIAL_DEFINITION_SCREENS.filter((screen) => screen.ready).length, 10);
+    assert.equal(reports.screens[0].ready, false);
 });
 
 test('Finance and Sistem remain registered with their submenu entries', () => {
@@ -93,6 +97,10 @@ test('Registered ready screens have route or interaction handlers outside Malzem
         'finance-movements',
         'finance-status-definitions',
         'material-recipes',
+        'material-special-codes',
+        'material-units',
+        'currency-units',
+        'material-unit-prices',
         'work-orders',
         'work-order-statuses',
         'work-order-priorities',

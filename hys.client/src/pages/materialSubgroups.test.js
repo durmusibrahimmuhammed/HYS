@@ -7,7 +7,7 @@ test('material subgroup screen is routed and requires a linked group', () => {
     const page = fs.readFileSync(new URL('./MaterialSubgroupsPage.jsx', import.meta.url), 'utf8');
 
     assert.match(app, /activePage === 'material-subgroups'.*MaterialSubgroupsPage/s);
-    for (const label of ['ID', 'Kodu', 'Tanımı', 'Grup', 'Statü']) {
+    for (const label of ['ID', 'Kodu', 'Tanımı', 'Grup', 'Aktif']) {
         assert.ok(page.includes(`label: '${label}'`) || page.includes(`>${label}<`), `${label} field is shown`);
     }
     assert.match(page, /<select required value={form\.materialGroupId}/);

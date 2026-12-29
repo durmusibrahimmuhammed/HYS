@@ -25,6 +25,7 @@ import MaterialTypesPage from './pages/MaterialTypesPage';
 import MaterialScopesPage from './pages/MaterialScopesPage';
 import MaterialGroupsPage from './pages/MaterialGroupsPage';
 import MaterialSubgroupsPage from './pages/MaterialSubgroupsPage';
+import MaterialCatalogPage from './pages/MaterialCatalogPage';
 import WorkOrdersPage from './pages/WorkOrdersPage';
 import FinanceMovementsPage from './pages/FinanceMovementsPage';
 import FinanceStatusDefinitionsPage from './pages/FinanceStatusDefinitionsPage';
@@ -1256,6 +1257,9 @@ function App() {
                 {activePage === 'finance-movements' && <ScreenFrame><FinanceMovementsPage shortcutMap={shortcutMap} /></ScreenFrame>}
                 {activePage === 'finance-status-definitions' && <ScreenFrame><FinanceStatusDefinitionsPage shortcutMap={shortcutMap} /></ScreenFrame>}
                 {activePage === 'material-recipes' && <ScreenFrame><MaterialRecipesPage shortcutMap={shortcutMap} /></ScreenFrame>}
+                {['material-special-codes', 'material-units', 'currency-units', 'material-unit-prices'].map((screenId) => activePage === screenId && (
+                    <ScreenFrame key={screenId}><MaterialCatalogPage screenId={screenId} /></ScreenFrame>
+                ))}
                 {WORK_ORDER_DEFINITION_SCREENS.map((screen) => activePage === screen.id && (
                     <ScreenFrame key={screen.id}>
                         <WorkOrderDefinitionsPage

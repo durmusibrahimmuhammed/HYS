@@ -42,7 +42,10 @@ public sealed class PermissionMiddleware(RequestDelegate next)
         if (permission is null)
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(new { message = "Bu API işlemi için izin tanımlanmamış." });
+            await context.Response.WriteAsJsonAsync(new
+            {
+                message = $"Bu API işlemi için izin tanımlanmamış: {context.Request.Method} {context.Request.Path}.",
+            });
             return;
         }
 
@@ -86,7 +89,8 @@ public sealed class PermissionMiddleware(RequestDelegate next)
         if (controller == "shortcuts" || controller == "userpreferences")
             return isRead ? "settings.read" : (isCreate || isUpdate || isDelete) ? "settings.update" : null;
         if (controller == "warehouses") return Standard("warehouses");
-        if (controller is "items" or "material-recipes") return Standard("items");
+        if (controller is "items" or "material-recipes" or "material-special-codes" or "material-units" or "material-unit-prices")
+            return Standard("items");
         if (controller == "material-types") return Standard("items");
         if (controller == "material-scopes") return Standard("items");
         if (controller == "material-groups") return Standard("items");

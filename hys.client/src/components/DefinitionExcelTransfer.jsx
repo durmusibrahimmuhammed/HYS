@@ -51,6 +51,30 @@ const CONFIGS = {
         endpoint: `${API_ROOT}/material-types`,
         fields: fields(['code', 'Tür Kodu', true], ['name', 'Tür Adı', true], ['typeCode', 'Tip Kodu', true], ['isActive', 'Aktif (Evet/Hayır)', false, 'boolean', true]),
     },
+    'material-special-codes': {
+        permission: 'items.create',
+        title: 'Özel kod tanımları',
+        endpoint: `${API_ROOT}/material-special-codes`,
+        fields: fields(['groupCode', 'Kod Grubu', true], ['code', 'Özel Kod', true], ['name', 'Tanım', true], ['isActive', 'Aktif (Evet/Hayır)', false, 'boolean', true]),
+    },
+    'material-units': {
+        permission: 'items.create',
+        title: 'Malzeme birimleri',
+        endpoint: `${API_ROOT}/material-units`,
+        fields: fields(['code', 'Kodu', true], ['name', 'Tanımı', true], ['isActive', 'Aktif', false, 'boolean', true]),
+    },
+    'currency-units': {
+        permission: 'items.create',
+        title: 'Para birimleri',
+        endpoint: `${API_ROOT}/finance-definitions`,
+        fields: fields(['code', 'Para Birimi Kodu', true], ['name', 'Para Birimi Adı', true], ['isActive', 'Aktif (Evet/Hayır)', false, 'boolean', true]),
+    },
+    'material-unit-prices': {
+        permission: 'items.create',
+        title: 'Malzeme birim fiyatları',
+        endpoint: `${API_ROOT}/material-unit-prices`,
+        fields: fields(['itemCode', 'Malzeme Kodu', true], ['unitCode', 'Birim Kodu', true], ['currencyCode', 'Para Birimi', true], ['unitPrice', 'Birim Fiyat', true, 'number'], ['isActive', 'Aktif (Evet/Hayır)', false, 'boolean', true]),
+    },
     'material-recipes': {
         permission: 'items.create',
         title: 'Malzeme reçeteleri',
@@ -199,6 +223,9 @@ function exportRows(screenId, records) {
     if (screenId === 'finance-status-definitions') {
         return records.filter((definition) => definition.kind === 'status');
     }
+    if (screenId === 'currency-units') {
+        return records.filter((definition) => definition.kind === 'currency');
+    }
     if (screenId === 'material-recipes') {
         return records.flatMap((recipe) => recipe.lines.map((line) => ({
             outputItemCode: recipe.outputItemCode,
@@ -243,6 +270,15 @@ function exportRows(screenId, records) {
             isActive: profile.isActive,
         }));
     }
+    if (screenId === 'material-unit-prices') {
+        return records.map((price) => ({
+            itemCode: price.itemCode,
+            unitCode: price.unitCode,
+            currencyCode: price.currencyCode,
+            unitPrice: price.unitPrice,
+            isActive: price.isActive,
+        }));
+    }
     return records;
 }
 
@@ -283,6 +319,45 @@ async function importDefinitionRows(screenId, config, rows) {
             (row) => screenId === 'material-types'
                 ? { code: row.code, name: row.name, typeCode: row.typeCode, isActive: row.isActive }
                 : { code: row.code, name: row.name, isActive: row.isActive });
+    }
+    if (screenId === 'material-special-codes') {
+        return importSimpleRows(config, rows, (list) => list,
+            (row) => `${keyOf(row.groupCode)}|${keyOf(row.code)}`,
+            (row) => ({ groupCode: row.groupCode, code: row.code, name: row.name, isActive: row.isActive }));
+    }
+    if (screenId === 'material-units') {
+        return importSimpleRows(config, rows, (list) => list, (row) => keyOf(row.code),
+            (row) => ({ code: row.code, name: row.name, isActive: row.isActive }));
+    }
+    if (screenId === 'currency-units') {
+        return importSimpleRows(config, rows, (list) => list.filter((item) => item.kind === 'currency'),
+            (row) => keyOf(row.code),
+            (row) => ({ kind: 'currency', code: row.code.toUpperCase(), name: row.name, currencyCode: null, warehouseId: null, inventoryDirection: null, isActive: row.isActive, isDefault: false }));
+    }
+    if (screenId === 'material-unit-prices') {
+        const [items, units, currencies] = await Promise.all([
+            getJson(`${API_ROOT}/items`, 'Malzeme kartları'),
+            getJson(`${API_ROOT}/material-units`, 'Malzeme birimleri'),
+            getJson(`${API_ROOT}/finance-definitions`, 'Para birimleri'),
+        ]);
+        return importSimpleRows(config, rows, (list) => list,
+            (row) => `${keyOf(row.itemCode)}|${keyOf(row.unitCode)}|${keyOf(row.currencyCode)}`,
+            (row) => ({
+                itemId: row.itemId,
+                materialUnitId: row.materialUnitId,
+                currencyCode: row.currencyCode,
+                unitPrice: row.unitPrice,
+                isActive: row.isActive,
+            }),
+            (row) => {
+                const item = items.find((entry) => entry.isActive && keyOf(entry.code) === keyOf(row.itemCode));
+                if (!item) throw new Error(`Aktif malzeme bulunamadı: ${row.itemCode}`);
+                const unit = units.find((entry) => entry.isActive && keyOf(entry.code) === keyOf(row.unitCode));
+                if (!unit) throw new Error(`Aktif birim bulunamadı: ${row.unitCode}`);
+                const currency = currencies.find((entry) => entry.kind === 'currency' && entry.isActive && keyOf(entry.code) === keyOf(row.currencyCode));
+                if (!currency) throw new Error(`Aktif para birimi bulunamadı: ${row.currencyCode}`);
+                return { ...row, itemId: item.id, materialUnitId: unit.id, currencyCode: currency.code };
+            });
     }
     if (screenId === 'material-groups') {
         const scopes = await getJson(`${API_ROOT}/material-scopes`, 'Kapsam tanımları');
