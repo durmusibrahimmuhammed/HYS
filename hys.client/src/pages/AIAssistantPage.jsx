@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import userGuide from '../data/userGuide.json';
 import { getMenuScreens } from '../data/menuRegistry';
 import { findNavigationCommand, findScreenMention, normalizeTurkish } from '../utils/assistantIntentResolver';
+import { prioritizeCreatedRecord } from '../utils/assistantDefinitionList';
 import { parseMaterialUnitCreationCommand } from '../utils/materialUnitIntent';
 import ActionButton from '../components/ActionButton';
 
@@ -20,13 +21,14 @@ const AUDIT_LOGS_URL = 'https://localhost:7027/api/audit-logs?take=100';
 const EXTERNAL_CONNECTIONS_URL = 'https://localhost:7027/api/externalconnections';
 
 const LOCAL_DATASETS = {
-    warehouses: { title: 'Depolar', url: 'https://localhost:7027/api/warehouses', permission: 'warehouses.read', reportPermission: 'warehouses.report', fields: [['code', 'Kod'], ['name', 'Ad'], ['location', 'Konum'], ['isActive', 'Durum']], groupBy: 'name', value: 'count' },
-    items: { title: 'Malzemeler', url: ITEMS_URL, permission: 'items.read', reportPermission: 'items.report', fields: [['code', 'Kod'], ['name', 'Ad'], ['unit', 'Birim'], ['category', 'Kategori'], ['totalStock', 'Toplam stok']], groupBy: 'category', value: 'totalStock' },
+    warehouses: { title: 'Depolar', url: 'https://localhost:7027/api/warehouses', permission: 'warehouses.read', reportPermission: 'warehouses.report', fields: [['id', 'ID'], ['code', 'Kodu'], ['name', 'Tanımı'], ['isActive', 'Aktif'], ['location', 'Konum']], groupBy: 'name', value: 'count' },
+    items: { title: 'Malzemeler', url: ITEMS_URL, permission: 'items.read', reportPermission: 'items.report', fields: [['id', 'ID'], ['code', 'Kodu'], ['name', 'Tanımı'], ['isActive', 'Aktif'], ['unit', 'Birim'], ['category', 'Kategori'], ['totalStock', 'Toplam stok']], groupBy: 'category', value: 'totalStock' },
+    'material-units': { title: 'Birim Listesi', url: MATERIAL_UNITS_URL, permission: 'items.read', fields: [['id', 'ID'], ['code', 'Kodu'], ['name', 'Tanımı'], ['isActive', 'Aktif']] },
     'stock-movements': { title: 'Stok hareketleri', url: MOVEMENTS_URL, permission: 'stock-movements.read', reportPermission: 'stock-movements.report', fields: [['documentNo', 'Belge'], ['movementDate', 'Tarih'], ['movementType', 'Tür'], ['itemCode', 'Malzeme kodu'], ['itemName', 'Malzeme'], ['warehouseName', 'Depo'], ['quantity', 'Miktar'], ['totalAmount', 'Tutar']], groupBy: 'movementType', value: 'totalAmount' },
     'warehouse-transfer': { title: 'Depo transferleri', url: `${MOVEMENTS_URL}/transfers`, permission: 'warehouse-transfers.read', reportPermission: 'warehouse-transfers.report', fields: [['documentNo', 'Belge'], ['movementDate', 'Tarih'], ['fromWarehouseName', 'Kaynak'], ['toWarehouseName', 'Hedef'], ['itemCode', 'Malzeme kodu'], ['quantity', 'Miktar']], groupBy: 'toWarehouseName', value: 'quantity' },
-    'asset-cards': { title: 'Demirbaşlar', url: 'https://localhost:7027/api/fixedassets', permission: 'fixed-assets.read', reportPermission: 'fixed-assets.report', fields: [['code', 'Kod'], ['name', 'Ad'], ['category', 'Kategori'], ['brand', 'Marka'], ['purchaseCost', 'Alış bedeli'], ['custodyStatus', 'Durum']], groupBy: 'category', value: 'purchaseCost' },
+    'asset-cards': { title: 'Demirbaşlar', url: 'https://localhost:7027/api/fixedassets', permission: 'fixed-assets.read', reportPermission: 'fixed-assets.report', fields: [['id', 'ID'], ['code', 'Kodu'], ['name', 'Tanımı'], ['isActive', 'Aktif'], ['category', 'Kategori'], ['brand', 'Marka'], ['purchaseCost', 'Alış bedeli'], ['custodyStatus', 'Zimmet durumu']], groupBy: 'category', value: 'purchaseCost' },
     custody: { title: 'Zimmet kayıtları', url: 'https://localhost:7027/api/asset-custodies', permission: 'asset-custodies.read', reportPermission: 'asset-custodies.report', fields: [['assetCode', 'Demirbaş kodu'], ['assetName', 'Demirbaş'], ['recipientName', 'Teslim alan'], ['department', 'Birim'], ['assignedAt', 'Zimmet tarihi'], ['returnedAt', 'İade tarihi']], groupBy: 'department', value: 'count' },
-    contracts: { title: 'Sözleşmeler', url: 'https://localhost:7027/api/sales-contracts', permission: 'contracts.read', reportPermission: 'contracts.report', fields: [['number', 'Sözleşme no'], ['name', 'Ad'], ['customerName', 'Müşteri'], ['startDate', 'Başlangıç'], ['endDate', 'Bitiş'], ['currencyCode', 'Para birimi']], groupBy: 'customerName', value: 'count' },
+    contracts: { title: 'Sözleşmeler', url: 'https://localhost:7027/api/sales-contracts', permission: 'contracts.read', reportPermission: 'contracts.report', fields: [['id', 'ID'], ['number', 'Kodu'], ['name', 'Tanımı'], ['isActive', 'Aktif'], ['customerName', 'Müşteri'], ['startDate', 'Başlangıç'], ['endDate', 'Bitiş'], ['currencyCode', 'Para birimi']], groupBy: 'customerName', value: 'count' },
     'progress-billing': { title: 'Hakedişler', url: 'https://localhost:7027/api/progress-billings', permission: 'progress-billings.read', reportPermission: 'progress-billings.report', fields: [['documentNo', 'Belge no'], ['contractNumber', 'Sözleşme'], ['customerName', 'Müşteri'], ['documentDate', 'Tarih'], ['status', 'Durum'], ['totalAmount', 'Toplam']], groupBy: 'customerName', value: 'totalAmount' },
     'integration-params': { title: 'Dış bağlantılar', url: 'https://localhost:7027/api/externalconnections', permission: 'integrations.read', reportPermission: 'integrations.report', fields: [['name', 'Ad'], ['type', 'Tür'], ['isActive', 'Durum']], groupBy: 'type', value: 'count' },
     'user-admin': { title: 'Kullanıcılar', url: `${ADMIN_URL}/users`, permission: 'users.manage', fields: [['userName', 'Kullanıcı'], ['displayName', 'Ad'], ['roleName', 'Rol'], ['isActive', 'Durum']], groupBy: 'roleName', value: 'count' },
@@ -441,7 +443,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
         [conversation.messages, conversation.screenId, screenId]
     );
     const apiError = errorState.screenId === screenId ? errorState.message : '';
-    const localCommandAvailable = Boolean(findLocalDataQuery(draft) || findNavigationCommand(draft, permissions) || parseUserStatusCommand(draft).isCommand || parseWarehouseUpdateCommand(draft).isCommand || parseRecordUpdateCommand(draft).isCommand || parseWarehouseCreationCommand(draft).isCommand || parseItemCreationCommand(draft).isCommand || parseTransferCommand(draft).isCommand || parseMovementCommand(draft).isCommand || parseAssetCreationCommand(draft).isCommand || parseCustodyCommand(draft).isCommand || parseContractCreationCommand(draft).isCommand || parseBillingCommand(draft).isCommand || (isUserPermissionCommand(draft) && permissions.includes('users.manage')));
+    const localCommandAvailable = Boolean(findLocalDataQuery(draft) || findNavigationCommand(draft, permissions) || parseUserStatusCommand(draft).isCommand || parseWarehouseUpdateCommand(draft).isCommand || parseRecordUpdateCommand(draft).isCommand || parseWarehouseCreationCommand(draft).isCommand || parseItemCreationCommand(draft).isCommand || parseMaterialUnitCreationCommand(draft).isCommand || parseTransferCommand(draft).isCommand || parseMovementCommand(draft).isCommand || parseAssetCreationCommand(draft).isCommand || parseCustodyCommand(draft).isCommand || parseContractCreationCommand(draft).isCommand || parseBillingCommand(draft).isCommand || (isUserPermissionCommand(draft) && permissions.includes('users.manage')));
 
     const guideEntry = useMemo(
         () => userGuide.find((item) => item.screenId === screenId),
@@ -944,6 +946,41 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
             : current);
     };
 
+    const appendCreatedDefinitionList = async (datasetKey, createdId) => {
+        const dataset = LOCAL_DATASETS[datasetKey];
+        try {
+            const response = await apiFetch(dataset.url);
+            if (!response.ok) throw new Error(await readApiError(response, `${dataset.title} listesi yenilenemedi.`));
+            const rows = await response.json();
+            if (!Array.isArray(rows)) throw new Error(`${dataset.title} API yanıtı liste biçiminde değil.`);
+            if (!rows.some((row) => String(row.id) === String(createdId)))
+                throw new Error(`Kayıt eklendi ancak güncel ${dataset.title.toLocaleLowerCase('tr-TR')} listesinde bulunamadı.`);
+
+            const prioritizedRows = prioritizeCreatedRecord(rows, createdId);
+            const report = buildLocalReport(prioritizedRows, dataset, false);
+            setConversation((current) => current.screenId === screenId
+                ? {
+                    ...current,
+                    messages: [...current.messages, {
+                        role: 'assistant',
+                        content: `${dataset.title}: ${rows.length} kayıt. Yeni eklenen kayıt listenin başında gösteriliyor.`,
+                        action: { type: 'local_report', ...report, screenId: datasetKey, title: dataset.title },
+                    }],
+                }
+                : current);
+        } catch (error) {
+            setConversation((current) => current.screenId === screenId
+                ? {
+                    ...current,
+                    messages: [...current.messages, {
+                        role: 'assistant',
+                        content: `Kayıt eklendi ancak güncel ${dataset.title.toLocaleLowerCase('tr-TR')} listesi alınamadı: ${error.message}`,
+                    }],
+                }
+                : current);
+        }
+    };
+
     const confirmRecordUpdate = async (messageIndex, action) => {
         if (creatingMessageIndex !== null) return;
         const configurations = {
@@ -1096,6 +1133,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
             }
             const created = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: created.id }));
+            await appendCreatedDefinitionList('warehouses', created.id);
         } catch (error) {
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'error', error: error.message }));
         } finally {
@@ -1166,6 +1204,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
             if (!response.ok) throw new Error(await readApiError(response, 'Malzeme kaydedilemedi.'));
             const created = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: created.id }));
+            await appendCreatedDefinitionList('items', created.id);
         } catch (error) {
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'error', error: error.message }));
         } finally {
@@ -1200,6 +1239,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
             if (!response.ok) throw new Error(await readApiError(response, 'Birim kaydedilemedi.'));
             const created = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: created.id }));
+            await appendCreatedDefinitionList('material-units', created.id);
         } catch (error) {
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'error', error: error.message }));
         } finally {
@@ -1289,6 +1329,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
             if (!response.ok) throw new Error(await readApiError(response, 'Demirbaş kaydedilemedi.'));
             const result = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: result.id }));
+            await appendCreatedDefinitionList('asset-cards', result.id);
         } catch (error) {
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'error', error: error.message }));
         } finally {
@@ -1351,6 +1392,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
             if (!response.ok) throw new Error(await readApiError(response, 'Sözleşme kaydedilemedi.'));
             const result = await response.json();
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'created', createdId: result.id }));
+            await appendCreatedDefinitionList('contracts', result.id);
         } catch (error) {
             updateMessageAction(messageIndex, (current) => ({ ...current, status: 'error', error: error.message }));
         } finally {
