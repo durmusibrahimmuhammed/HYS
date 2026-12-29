@@ -67,7 +67,9 @@ test('Malzeme definitions expose the implemented Ambar, Kapsam, Grup, and Malzem
     assert.equal(materialGroups.ready, true);
     const materialSubgroups = MATERIAL_DEFINITION_SCREENS.find((screen) => screen.id === 'material-subgroups');
     assert.equal(materialSubgroups.ready, true);
-    assert.equal(MATERIAL_DEFINITION_SCREENS.filter((screen) => screen.ready).length, 5);
+    const materialRecipes = MATERIAL_DEFINITION_SCREENS.find((screen) => screen.id === 'material-recipes');
+    assert.equal(materialRecipes.ready, true);
+    assert.equal(MATERIAL_DEFINITION_SCREENS.filter((screen) => screen.ready).length, 6);
 });
 
 test('Finance and Sistem remain registered with their submenu entries', () => {
@@ -90,6 +92,7 @@ test('Registered ready screens have route or interaction handlers outside Malzem
         'current-definitions',
         'finance-movements',
         'finance-status-definitions',
+        'material-recipes',
         'work-orders',
         'work-order-statuses',
         'work-order-priorities',

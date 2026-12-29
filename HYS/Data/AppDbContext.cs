@@ -23,6 +23,8 @@ namespace HYS.Data
         public DbSet<MaterialScope> MaterialScopes { get; set; }
         public DbSet<MaterialGroup> MaterialGroups { get; set; }
         public DbSet<MaterialSubgroup> MaterialSubgroups { get; set; }
+        public DbSet<MaterialRecipe> MaterialRecipes { get; set; }
+        public DbSet<MaterialRecipeLine> MaterialRecipeLines { get; set; }
         public DbSet<ShortcutSetting> ShortcutSettings { get; set; }
         public DbSet<ItemMovement> ItemMovements { get; set; }
         public DbSet<UserPreference> UserPreferences { get; set; }
@@ -320,6 +322,28 @@ namespace HYS.Data
             modelBuilder.Entity<FixedAsset>()
                 .HasIndex(asset => asset.Code)
                 .IsUnique();
+
+            modelBuilder.Entity<MaterialRecipe>()
+                .HasIndex(recipe => recipe.OutputItemId)
+                .IsUnique();
+
+            modelBuilder.Entity<MaterialRecipe>()
+                .HasOne(recipe => recipe.OutputItem)
+                .WithMany()
+                .HasForeignKey(recipe => recipe.OutputItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<MaterialRecipeLine>()
+                .HasOne(line => line.Recipe)
+                .WithMany(recipe => recipe.Lines)
+                .HasForeignKey(line => line.RecipeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<MaterialRecipeLine>()
+                .HasOne(line => line.ComponentItem)
+                .WithMany()
+                .HasForeignKey(line => line.ComponentItemId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<CurrentAccount>()
                 .HasIndex(current => current.Code)

@@ -28,6 +28,7 @@ import MaterialSubgroupsPage from './pages/MaterialSubgroupsPage';
 import WorkOrdersPage from './pages/WorkOrdersPage';
 import FinanceMovementsPage from './pages/FinanceMovementsPage';
 import FinanceStatusDefinitionsPage from './pages/FinanceStatusDefinitionsPage';
+import MaterialRecipesPage from './pages/MaterialRecipesPage';
 import { apiFetch, clearAccessToken, getAccessToken, readApiError } from './apiClient';
 import { setCurrentPermissions } from './auth/permissionAccess';
 import { getScreenById, MENU_TREE, READY_SCREENS, WORK_ORDER_DEFINITION_SCREENS, MATERIAL_DEFINITION_SCREENS, MATERIAL_REPORT_SCREENS, resolveMenuLayout } from './data/menuRegistry';
@@ -1252,6 +1253,7 @@ function App() {
                 {activePage === 'work-orders' && <ScreenFrame><WorkOrdersPage /></ScreenFrame>}
                 {activePage === 'finance-movements' && <ScreenFrame><FinanceMovementsPage shortcutMap={shortcutMap} /></ScreenFrame>}
                 {activePage === 'finance-status-definitions' && <ScreenFrame><FinanceStatusDefinitionsPage shortcutMap={shortcutMap} /></ScreenFrame>}
+                {activePage === 'material-recipes' && <ScreenFrame><MaterialRecipesPage shortcutMap={shortcutMap} /></ScreenFrame>}
                 {WORK_ORDER_DEFINITION_SCREENS.map((screen) => activePage === screen.id && (
                     <ScreenFrame key={screen.id}>
                         <WorkOrderDefinitionsPage
@@ -1268,7 +1270,7 @@ function App() {
                 {activePage === 'appearance-settings' && <ScreenFrame><AppearanceSettingsPage value={appearance} onChange={setAppearance} /></ScreenFrame>}
                 {activePage === 'audit-logs' && <ScreenFrame><AuditLogsPage /></ScreenFrame>}
                 {activePage &&
-                !['home', 'help', 'favorites', 'warehouses', 'material-types', 'material-scopes', 'material-groups', 'material-subgroups', 'items', 'stock-movements', 'excel-import', 'integration-params', 'asset-cards', 'currents', 'current-definitions', 'custody', 'contracts', 'progress-billing', 'work-orders', 'finance-movements', 'finance-status-definitions', 'ai-assistant', 'user-admin', 'permission-catalog', 'account-security', 'appearance-settings', 'audit-logs'].includes(activePage) &&
+                !['home', 'help', 'favorites', 'warehouses', 'material-types', 'material-scopes', 'material-groups', 'material-subgroups', 'material-recipes', 'items', 'stock-movements', 'excel-import', 'integration-params', 'asset-cards', 'currents', 'current-definitions', 'custody', 'contracts', 'progress-billing', 'work-orders', 'finance-movements', 'finance-status-definitions', 'ai-assistant', 'user-admin', 'permission-catalog', 'account-security', 'appearance-settings', 'audit-logs'].includes(activePage) &&
                 !WORK_ORDER_DEFINITION_SCREENS.some((screen) => screen.id === activePage) && (
                         <div style={{ padding: '64px 32px', textAlign: 'center', color: '#475569' }}>
                             <h2 style={{ marginBottom: '8px' }}>{activeScreenObj?.label}</h2>

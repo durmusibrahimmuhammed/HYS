@@ -215,6 +215,8 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
     const [contextMenu, setContextMenu] = useState(null);
+    const [recipeLines, setRecipeLines] = useState([]);
+    const [recipeLoaded, setRecipeLoaded] = useState(false);
 
     const retryTimerRef = useRef(null);
     const formRef = useRef(null);
@@ -226,6 +228,8 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
         setError('');
         setEditingId(null);
         setFormData(emptyForm);
+        setRecipeLines([]);
+        setRecipeLoaded(false);
         setIsModalOpen(true);
     };
 
@@ -243,7 +247,23 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
             externalReferenceId: item.externalReferenceId || '',
             isActive: item.isActive ?? true,
         });
+        setRecipeLines([]);
+        setRecipeLoaded(false);
         setIsModalOpen(true);
+        const category = item.category || '';
+        if (/mamül|mamul/iu.test(category)) {
+            apiFetch(`https://localhost:7027/api/material-recipes/by-item/${item.id}`)
+                .then((response) => response.ok ? response.json() : null)
+                .then((recipe) => {
+                    setRecipeLoaded(true);
+                    setRecipeLines(recipe?.lines?.map((line) => ({
+                        componentItemId: String(line.componentItemId),
+                        quantity: String(line.quantity),
+                        unit: line.unit || 'Adet',
+                    })) || []);
+                })
+                .catch(() => setRecipeLoaded(true));
+        }
     };
     const resizeColumn = (event, key) => {
         event.preventDefault();
@@ -549,6 +569,28 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                 throw new Error(
                     isEdit ? 'Malzeme güncellenemedi.' : 'Malzeme kaydedilemedi.'
                 );
+            }
+
+            const savedItem = await response.json();
+            const isRecipeOutput = /mamül|mamul/iu.test(formData.category);
+            if (isRecipeOutput) {
+                const recipeResponse = await apiFetch(`https://localhost:7027/api/material-recipes/by-item/${savedItem.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: formData.name.trim(),
+                        outputQuantity: 1,
+                        isActive: formData.isActive,
+                        lines: recipeLines.map((line) => ({
+                            componentItemId: Number(line.componentItemId),
+                            quantity: Number(line.quantity),
+                            unit: line.unit,
+                        })).filter((line) => line.componentItemId > 0 && line.quantity > 0),
+                    }),
+                });
+                if (!recipeResponse.ok) {
+                    throw new Error('Malzeme kaydedildi ancak reçete kaydedilemedi.');
+                }
             }
 
             setIsModalOpen(false);
@@ -1026,7 +1068,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
 
             {isModalOpen && (
                 <div className="hys-full-page-editor">
-                    <div style={{ width: 'min(500px, 92vw)', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '24px', boxShadow: '0 12px 32px rgba(0,0,0,0.2)', textAlign: 'left', maxHeight: '92vh', overflowY: 'auto' }}>
+                    <div style={{ width: 'min(760px, 96vw)', backgroundColor: '#ffffff', color: '#1e293b', borderRadius: '12px', padding: '24px', boxShadow: '0 12px 32px rgba(0,0,0,0.2)', textAlign: 'left', maxHeight: '92vh', overflowY: 'auto' }}>
                         <h2 style={{ marginTop: 0, marginBottom: '16px', fontSize: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
                             {editingId !== null ? `Malzeme Düzenle (ID: ${editingId})` : 'Yeni Malzeme Kartı Ekle'}
                         </h2>
@@ -1067,6 +1109,8 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                                         <option value="Demirbaş">Demirbaş</option>
                                         <option value="Hammadde">Hammadde</option>
                                         <option value="Ticari Mal">Ticari Mal</option>
+                                        <option value="Yarı Mamül">Yarı Mamül</option>
+                                        <option value="Mamül">Mamül</option>
                                         <option value="Hizmet / Hakediş">Hizmet / Hakediş</option>
                                         <option value="Genel">Genel</option>
                                     </select>
@@ -1097,6 +1141,69 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                                 <input type="checkbox" checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })} />
                                 Malzeme Aktif
                             </label>
+
+                            {/mamül|mamul/iu.test(formData.category) && (
+                                <section style={{ marginTop: '4px', padding: '12px', border: '1px solid #e2e8f0', borderRadius: '8px', background: '#f8fafc' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                                        <div>
+                                            <strong style={{ fontSize: '14px' }}>Reçete</strong>
+                                            <div style={{ marginTop: '2px', fontSize: '12px', color: '#64748b' }}>Bu mamülün/yarı mamülün kullanılan malzemelerini belirleyin.</div>
+                                        </div>
+                                        <ActionButton
+                                            action="add"
+                                            variant="secondary"
+                                            onClick={() => setRecipeLines((current) => [...current, { componentItemId: '', quantity: '1', unit: 'Adet' }])}
+                                        >
+                                            Malzeme Satırı Ekle
+                                        </ActionButton>
+                                    </div>
+                                    {recipeLoaded === false && editingId !== null && (
+                                        <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '8px' }}>Reçete yükleniyor...</div>
+                                    )}
+                                    {recipeLines.length === 0 ? (
+                                        <div style={{ padding: '12px', textAlign: 'center', color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: '6px', fontSize: '13px' }}>
+                                            Reçete satırı eklenmedi.
+                                        </div>
+                                    ) : (
+                                        <div style={{ display: 'grid', gap: '8px' }}>
+                                            {recipeLines.map((line, index) => (
+                                                <div key={index} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 2fr) 110px 100px auto', gap: '8px', alignItems: 'center' }}>
+                                                    <select
+                                                        value={line.componentItemId}
+                                                        onChange={(event) => setRecipeLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, componentItemId: event.target.value } : item))}
+                                                        style={inputStyle}
+                                                    >
+                                                        <option value="">Malzeme seçin</option>
+                                                        {items.filter((item) => item.isActive).map((item) => (
+                                                            <option key={item.id} value={item.id}>{item.code} - {item.name}</option>
+                                                        ))}
+                                                    </select>
+                                                    <input
+                                                        type="number"
+                                                        min="0.000001"
+                                                        step="0.000001"
+                                                        value={line.quantity}
+                                                        onChange={(event) => setRecipeLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: event.target.value } : item))}
+                                                        style={inputStyle}
+                                                    />
+                                                    <input
+                                                        value={line.unit}
+                                                        onChange={(event) => setRecipeLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, unit: event.target.value } : item))}
+                                                        style={inputStyle}
+                                                    />
+                                                    <ActionButton
+                                                        action="delete"
+                                                        variant="danger"
+                                                        onClick={() => setRecipeLines((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                                                    >
+                                                        Sil
+                                                    </ActionButton>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </section>
+                            )}
 
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                                 <ActionButton action="cancel" variant="secondary" onClick={() => setIsModalOpen(false)}>

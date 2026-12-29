@@ -1082,6 +1082,72 @@ namespace HYS.Migrations
                     b.ToTable("MaterialGroups");
                 });
 
+            modelBuilder.Entity("HYS.Models.MaterialRecipe", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("OutputItemId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("OutputQuantity")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OutputItemId")
+                        .IsUnique();
+
+                    b.ToTable("MaterialRecipes");
+                });
+
+            modelBuilder.Entity("HYS.Models.MaterialRecipeLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ComponentItemId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<int>("RecipeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComponentItemId");
+
+                    b.HasIndex("RecipeId");
+
+                    b.ToTable("MaterialRecipeLines");
+                });
+
             modelBuilder.Entity("HYS.Models.MaterialScope", b =>
                 {
                     b.Property<int>("Id")
@@ -1841,6 +1907,36 @@ namespace HYS.Migrations
                     b.Navigation("MaterialScope");
                 });
 
+            modelBuilder.Entity("HYS.Models.MaterialRecipe", b =>
+                {
+                    b.HasOne("HYS.Models.Item", "OutputItem")
+                        .WithMany()
+                        .HasForeignKey("OutputItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OutputItem");
+                });
+
+            modelBuilder.Entity("HYS.Models.MaterialRecipeLine", b =>
+                {
+                    b.HasOne("HYS.Models.Item", "ComponentItem")
+                        .WithMany()
+                        .HasForeignKey("ComponentItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HYS.Models.MaterialRecipe", "Recipe")
+                        .WithMany("Lines")
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ComponentItem");
+
+                    b.Navigation("Recipe");
+                });
+
             modelBuilder.Entity("HYS.Models.MaterialSubgroup", b =>
                 {
                     b.HasOne("HYS.Models.MaterialGroup", "MaterialGroup")
@@ -1944,6 +2040,11 @@ namespace HYS.Migrations
                 });
 
             modelBuilder.Entity("HYS.Models.FinanceMovement", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("HYS.Models.MaterialRecipe", b =>
                 {
                     b.Navigation("Lines");
                 });

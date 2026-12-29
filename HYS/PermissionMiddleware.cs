@@ -86,7 +86,7 @@ public sealed class PermissionMiddleware(RequestDelegate next)
         if (controller == "shortcuts" || controller == "userpreferences")
             return isRead ? "settings.read" : (isCreate || isUpdate || isDelete) ? "settings.update" : null;
         if (controller == "warehouses") return Standard("warehouses");
-        if (controller == "items") return Standard("items");
+        if (controller is "items" or "material-recipes") return Standard("items");
         if (controller == "material-types") return Standard("items");
         if (controller == "material-scopes") return Standard("items");
         if (controller == "material-groups") return Standard("items");
