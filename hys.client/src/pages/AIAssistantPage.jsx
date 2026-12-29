@@ -913,17 +913,24 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    screenId,
-                    screenTitle,
-                    screenSummary: guideEntry?.summary || '',
-                    screenSteps: guideEntry?.steps || [],
-                    messages: nextMessages.slice(-8),
+                    messages: [{ role: 'user', content: question }],
                 }),
             });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.message || 'Yanıt alınamadı.');
             setConversation((current) => current.screenId === screenId
-                ? { ...current, messages: [...current.messages, { role: 'assistant', content: result.answer, action: result.action || null, source: result.source || '' }] }
+                ? {
+                    ...current,
+                    messages: [...current.messages, {
+                        role: 'assistant',
+                        content: result.answer,
+                        action: result.action || null,
+                        source: result.source || '',
+                        privacyNote: result.outboundDataFiltered
+                            ? `Dış AI isteğinde tanınan ${result.redactedValueCount || 0} hassas değer maskelendi. Ekran kılavuzu, sohbet geçmişi, HYS kayıtları ve stok verisi gönderilmedi.`
+                            : '',
+                    }],
+                }
                 : current);
         } catch (error) {
             const message = error.message.includes('Failed to fetch') || error.message.includes('NetworkError')
@@ -1587,7 +1594,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                 </header>
 
                 <div style={{ padding: '9px 14px', background: '#fffbeb', color: '#92400e', fontSize: 11, lineHeight: 1.5, borderBottom: '1px solid #fde68a' }}>
-                    Gemini’ye yazdığınız sorular Google’a gönderilebilir. Kayıt ve yetki değişiklikleri yalnızca HYS API üzerinden, gerekli izniniz ve açık onayınızla uygulanır. Şifre veya gereksiz kişisel/veri bilgisi yazmayın.
+                    Gemini’ye yalnızca son sorunuz gönderilir; tanınan hassas bilgiler maskelenir. Ekran kılavuzu, sohbet geçmişi, HYS kayıtları ve stok verisi dışarı gönderilmez. Kayıt işlemleri HYS API’de izniniz ve açık onayınızla uygulanır.
                 </div>
                 {!configured && (
                     <div style={{ padding: '9px 14px', background: '#fff7ed', color: '#9a3412', fontSize: 11, lineHeight: 1.55, borderBottom: '1px solid #fed7aa' }}>
@@ -1602,7 +1609,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                     {messages.length === 0 && navigationNotice?.screenId !== screenId && (
                         <div style={{ marginTop: 8 }}>
                             <div style={{ padding: 13, borderRadius: 10, background: '#fff', border: '1px solid #e2e8f0', color: '#334155', fontSize: 13, lineHeight: 1.6 }}>
-                                Açık olan <strong>{screenTitle || 'Ana Ekran'}</strong> ekranına göre yardımcı olabilirim. Ekran açma ve yetki komutları yerel olarak değerlendirilir; yazma işlemleri HYS API’nin izin kontrolünden geçer ve onayınızı gerektirir. {permissions.includes('ai.stock.read') && permissions.includes('items.read') && permissions.includes('stock-movements.read') ? 'Stok özetini rol izinleriniz kapsamında sorgulayabilirim.' : 'Stok verileri yalnızca gerekli izinler varsa sorgulanabilir.'}
+                                Açık olan <strong>{screenTitle || 'Ana Ekran'}</strong> ekranına göre yardımcı olabilirim. Ekran açma ve kayıt komutları yerel olarak değerlendirilir; yazma işlemleri HYS API’nin izin kontrolünden geçer ve onayınızı gerektirir. Stok verileri ve HYS kayıtları dış AI hizmetine gönderilmez; bunları yetkili uygulama içi listelerden ve raporlardan sorgulayabilirsiniz.
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 12 }}>
                                 {QUICK_QUESTIONS.map((question) => (
@@ -1615,6 +1622,7 @@ export default function AIAssistantPage({ isOpen, onClose, screenId, screenTitle
                         <div key={`${index}-${message.role}`} style={{ display: 'flex', flexDirection: 'column', alignItems: message.role === 'user' ? 'flex-end' : 'flex-start', marginTop: 10 }}>
                             <div style={{ maxWidth: '90%', whiteSpace: 'pre-wrap', padding: '10px 12px', borderRadius: 10, background: message.role === 'user' ? '#dbeafe' : '#fff', border: `1px solid ${message.role === 'user' ? '#bfdbfe' : '#e2e8f0'}`, color: '#1e293b', fontSize: 13, lineHeight: 1.55 }}>{message.content}</div>
                             {message.source && <div style={{ maxWidth: '90%', marginTop: 4, paddingLeft: 4, color: '#64748b', fontSize: 10 }}>Kaynak: {message.source}</div>}
+                            {message.privacyNote && <div style={{ maxWidth: '90%', marginTop: 4, paddingLeft: 4, color: '#64748b', fontSize: 10 }}>{message.privacyNote}</div>}
                             {message.action?.type === 'local_report' && (
                                 <div style={{ width: 'min(100%, 340px)', boxSizing: 'border-box', marginTop: 8, padding: 10, border: '1px solid #cbd5e1', borderRadius: 9, background: '#fff' }}>
                                     <div style={{ overflowX: 'auto', maxHeight: 260 }}>

@@ -63,7 +63,7 @@ public static class PermissionCatalog
         new PermissionDefinition("integrations.delete", "Dış bağlantıyı sil", "Aktarım"),
         new PermissionDefinition("integrations.test", "Dış bağlantıyı test et", "Aktarım"),
         new PermissionDefinition("integrations.manage", "Dış bağlantıları yönet ve test et", "Aktarım"),
-        new PermissionDefinition("ai.stock.read", "AI stok özeti sorgula", "Yapay Zekâ"),
+        new PermissionDefinition("ai.stock.read", "Eski AI stok özeti izni (kullanılmıyor)", "Yapay Zekâ"),
         new PermissionDefinition("settings.read", "Kişisel ayarları görüntüle", "Sistem"),
         new PermissionDefinition("settings.update", "Kişisel ayarları değiştir", "Sistem"),
         new PermissionDefinition("account-security.read", "Hesap güvenliği durumunu görüntüle", "Sistem"),
