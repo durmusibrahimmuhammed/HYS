@@ -161,15 +161,17 @@ export default function MaterialRecipesPage({ shortcutMap = { NEW_RECORD: 'Ctrl+
             <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
                     <thead><tr style={{ background: '#f1f5f9' }}>
-                        <th style={{ padding: '10px', textAlign: 'left' }}>Mamül / Yarı Mamül</th>
+                        <th style={{ padding: '10px', textAlign: 'left' }}>ID</th>
+                        <th style={{ padding: '10px', textAlign: 'left' }}>Kodu</th>
+                        <th style={{ padding: '10px', textAlign: 'left' }}>Tanımı</th>
                         <th style={{ padding: '10px', textAlign: 'left' }}>Reçete</th>
                         <th style={{ padding: '10px', textAlign: 'left' }}>Çıktı Miktarı</th>
                         <th style={{ padding: '10px', textAlign: 'left' }}>Satır Sayısı</th>
-                        <th style={{ padding: '10px', textAlign: 'left' }}>Durum</th>
+                        <th style={{ padding: '10px', textAlign: 'left' }}>Aktif</th>
                     </tr></thead>
                     <tbody>
-                        {loading ? <tr><td colSpan={5} style={{ padding: '24px' }}>Reçeteler yükleniyor...</td></tr>
-                            : recipes.length === 0 ? <tr><td colSpan={5} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>Reçete bulunamadı.</td></tr>
+                        {loading ? <tr><td colSpan={7} style={{ padding: '24px' }}>Reçeteler yükleniyor...</td></tr>
+                            : recipes.length === 0 ? <tr><td colSpan={7} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>Reçete bulunamadı.</td></tr>
                                 : recipes.map((recipe) => (
                                     <tr
                                         key={recipe.id}
@@ -177,7 +179,9 @@ export default function MaterialRecipesPage({ shortcutMap = { NEW_RECORD: 'Ctrl+
                                         onDoubleClick={() => openEdit(recipe)}
                                         style={{ cursor: 'pointer', background: selectedId === recipe.id ? '#dbeafe' : '#fff', borderBottom: '1px solid #e2e8f0' }}
                                     >
-                                        <td style={{ padding: '10px' }}>{recipe.outputItemCode} - {recipe.outputItemName}</td>
+                                        <td style={{ padding: '10px' }}>{recipe.id}</td>
+                                        <td style={{ padding: '10px' }}>{recipe.outputItemCode}</td>
+                                        <td style={{ padding: '10px' }}>{recipe.outputItemName}</td>
                                         <td style={{ padding: '10px' }}>{recipe.name || '-'}</td>
                                         <td style={{ padding: '10px' }}>{recipe.outputQuantity}</td>
                                         <td style={{ padding: '10px' }}>{recipe.lines.length}</td>
