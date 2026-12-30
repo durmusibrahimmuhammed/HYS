@@ -17,6 +17,9 @@ import PageViewTabs from '../components/PageViewTabs';
 import { filterWorkOrders } from '../utils/workOrderFilters';
 
 const API_URL = 'https://localhost:7027/api/work-orders';
+const ITEMS_API_URL = 'https://localhost:7027/api/items';
+const WAREHOUSES_API_URL = 'https://localhost:7027/api/warehouses';
+const PERSONNEL_API_URL = 'https://localhost:7027/api/personnel';
 
 const columns = [
     { key: 'number', label: 'İş Emri No', value: (row) => row.number },
@@ -75,6 +78,8 @@ const emptyForm = {
     plannedStartAtUtc: '',
     plannedEndAtUtc: '',
 };
+const emptyMaterialForm = { itemId: '', warehouseId: '', quantity: '', unitPrice: '0', description: '' };
+const emptyPersonnelForm = { personnelId: '', hoursWorked: '', description: '' };
 
 function formatDate(value) {
     if (!value) return '-';
@@ -109,14 +114,18 @@ async function getErrorMessage(response, fallback) {
 }
 
 async function fetchWorkOrderData() {
-    const [ordersResponse, lookupsResponse] = await Promise.all([
+    const [ordersResponse, lookupsResponse, policyResponse] = await Promise.all([
         apiFetch(API_URL),
         apiFetch(`${API_URL}/lookups`),
+        apiFetch(`${API_URL}/material-issue-policy`),
     ]);
     if (!ordersResponse.ok) throw new Error(await getErrorMessage(ordersResponse, 'İş emirleri yüklenemedi.'));
     if (!lookupsResponse.ok) throw new Error(await getErrorMessage(lookupsResponse, 'İş emri seçim listeleri yüklenemedi.'));
-    const [orders, lookups] = await Promise.all([ordersResponse.json(), lookupsResponse.json()]);
-    return { orders, lookups };
+    if (!policyResponse.ok) throw new Error(await getErrorMessage(policyResponse, 'Stok düşüm ayarı yüklenemedi.'));
+    const [orders, lookups, materialIssuePolicy] = await Promise.all([
+        ordersResponse.json(), lookupsResponse.json(), policyResponse.json(),
+    ]);
+    return { orders, lookups, materialIssuePolicy };
 }
 
 function WorkOrdersPage() {
@@ -133,12 +142,26 @@ function WorkOrdersPage() {
     const [isFilterView, setIsFilterView] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
+    const [materialIssuePolicy, setMaterialIssuePolicy] = useState('on-save');
+    const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+    const [detailTab, setDetailTab] = useState('materials');
+    const [detailError, setDetailError] = useState('');
+    const [detailLoading, setDetailLoading] = useState(false);
+    const [orderMaterials, setOrderMaterials] = useState([]);
+    const [orderPersonnel, setOrderPersonnel] = useState([]);
+    const [detailLookups, setDetailLookups] = useState({ items: [], warehouses: [], personnel: [] });
+    const [materialForm, setMaterialForm] = useState(emptyMaterialForm);
+    const [editingMaterialId, setEditingMaterialId] = useState(null);
+    const [personnelForm, setPersonnelForm] = useState(emptyPersonnelForm);
+    const [editingPersonnelId, setEditingPersonnelId] = useState(null);
     const [columnWidths, setColumnWidths] = useTablePreferences('work-orders', DEFAULT_WIDTHS);
     const columnLayout = useColumnLayout('work-orders', COLUMN_KEYS);
     const grouping = useTableGrouping('work-orders', COLUMN_KEYS);
     const canCreate = hasPermission('work-orders.create');
     const canUpdate = hasPermission('work-orders.update');
     const canViewCosts = hasPermission('work-orders.cost.read');
+    const canManageMaterials = hasPermission('work-orders.material-issue');
+    const canManageIssuePolicy = hasPermission('work-orders.material-issue-policy.manage');
     const statuses = lookups.definitions.filter((definition) => definition.kind === 'status');
     const selectedOrder = orders.find((order) => order.id === selectedId);
     const selectedAsset = lookups.assets.find((asset) => String(asset.id) === formData.assetId);
@@ -151,6 +174,7 @@ function WorkOrdersPage() {
                 if (!cancelled) {
                     setOrders(result.orders);
                     setLookups(result.lookups);
+                    setMaterialIssuePolicy(result.materialIssuePolicy.timing);
                 }
             } catch (loadError) {
                 if (!cancelled) setError(`İş emirleri yüklenemedi: ${loadError.message}`);
@@ -169,6 +193,7 @@ function WorkOrdersPage() {
             const result = await fetchWorkOrderData();
             setOrders(result.orders);
             setLookups(result.lookups);
+            setMaterialIssuePolicy(result.materialIssuePolicy.timing);
         } catch (loadError) {
             setError(`İş emirleri yüklenemedi: ${loadError.message}`);
         } finally {
@@ -311,6 +336,143 @@ function WorkOrdersPage() {
         setFilters((current) => ({ ...current, [field]: value, ...(field === 'assetBrand' ? { assetModel: '' } : {}) }));
         setPage(1);
     };
+    const loadOrderDetails = async (orderId, tab = detailTab) => {
+        setDetailLoading(true);
+        setDetailError('');
+        try {
+            if (tab === 'materials') {
+                const [linesResponse, itemsResponse, warehousesResponse] = await Promise.all([
+                    apiFetch(`${API_URL}/${orderId}/material-issue`),
+                    apiFetch(ITEMS_API_URL),
+                    apiFetch(WAREHOUSES_API_URL),
+                ]);
+                if (!linesResponse.ok) throw new Error(await getErrorMessage(linesResponse, 'İş emri malzemeleri yüklenemedi.'));
+                if (!itemsResponse.ok) throw new Error(await getErrorMessage(itemsResponse, 'Malzeme listesi yüklenemedi.'));
+                if (!warehousesResponse.ok) throw new Error(await getErrorMessage(warehousesResponse, 'Depo listesi yüklenemedi.'));
+                setOrderMaterials(await linesResponse.json());
+                const [items, warehouses] = await Promise.all([itemsResponse.json(), warehousesResponse.json()]);
+                setDetailLookups((current) => ({ ...current, items, warehouses }));
+            } else {
+                const [linesResponse, personnelResponse] = await Promise.all([
+                    apiFetch(`${API_URL}/${orderId}/personnel`),
+                    apiFetch(`${PERSONNEL_API_URL}`),
+                ]);
+                if (!linesResponse.ok) throw new Error(await getErrorMessage(linesResponse, 'İş emri çalışanları yüklenemedi.'));
+                if (!personnelResponse.ok) throw new Error(await getErrorMessage(personnelResponse, 'Personel listesi yüklenemedi.'));
+                const [lines, personnel] = await Promise.all([linesResponse.json(), personnelResponse.json()]);
+                setOrderPersonnel(lines);
+                setDetailLookups((current) => ({ ...current, personnel }));
+            }
+        } catch (loadError) {
+            setDetailError(loadError.message);
+        } finally {
+            setDetailLoading(false);
+        }
+    };
+    const openDetails = async (order) => {
+        if (!order) return;
+        setSelectedId(order.id);
+        setDetailTab('materials');
+        setMaterialForm(emptyMaterialForm);
+        setPersonnelForm(emptyPersonnelForm);
+        setEditingMaterialId(null);
+        setEditingPersonnelId(null);
+        setIsDetailsOpen(true);
+        await loadOrderDetails(order.id, 'materials');
+    };
+    const switchDetailTab = async (tab) => {
+        setDetailTab(tab);
+        setMaterialForm(emptyMaterialForm);
+        setPersonnelForm(emptyPersonnelForm);
+        setEditingMaterialId(null);
+        setEditingPersonnelId(null);
+        if (selectedOrder) await loadOrderDetails(selectedOrder.id, tab);
+    };
+    const saveMaterialLine = async (event) => {
+        event.preventDefault();
+        if (!selectedOrder || !canManageMaterials) return;
+        const payload = {
+            itemId: Number(materialForm.itemId),
+            warehouseId: Number(materialForm.warehouseId),
+            quantity: Number(materialForm.quantity),
+            unitPrice: canViewCosts ? Number(materialForm.unitPrice || 0) : 0,
+            description: materialForm.description || null,
+        };
+        try {
+            const response = await apiFetch(
+                `${API_URL}/${selectedOrder.id}/material-issue${editingMaterialId ? `/${editingMaterialId}` : ''}`,
+                {
+                    method: editingMaterialId ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                }
+            );
+            if (!response.ok) throw new Error(await getErrorMessage(response, 'Malzeme satırı kaydedilemedi.'));
+            setMaterialForm(emptyMaterialForm);
+            setEditingMaterialId(null);
+            await loadOrderDetails(selectedOrder.id, 'materials');
+        } catch (saveError) {
+            setDetailError(saveError.message);
+        }
+    };
+    const deleteMaterialLine = async (lineId) => {
+        if (!selectedOrder || !canManageMaterials) return;
+        try {
+            const response = await apiFetch(`${API_URL}/${selectedOrder.id}/material-issue/${lineId}`, { method: 'DELETE' });
+            if (!response.ok) throw new Error(await getErrorMessage(response, 'Malzeme satırı silinemedi.'));
+            await loadOrderDetails(selectedOrder.id, 'materials');
+        } catch (deleteError) {
+            setDetailError(deleteError.message);
+        }
+    };
+    const savePersonnelLine = async (event) => {
+        event.preventDefault();
+        if (!selectedOrder || !canUpdate) return;
+        const payload = editingPersonnelId
+            ? { hoursWorked: personnelForm.hoursWorked === '' ? null : Number(personnelForm.hoursWorked), description: personnelForm.description || null }
+            : { personnelId: Number(personnelForm.personnelId), hoursWorked: personnelForm.hoursWorked === '' ? null : Number(personnelForm.hoursWorked), description: personnelForm.description || null };
+        try {
+            const response = await apiFetch(
+                `${API_URL}/${selectedOrder.id}/personnel${editingPersonnelId ? `/${editingPersonnelId}` : ''}`,
+                {
+                    method: editingPersonnelId ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                }
+            );
+            if (!response.ok) throw new Error(await getErrorMessage(response, 'İş emri personeli kaydedilemedi.'));
+            setPersonnelForm(emptyPersonnelForm);
+            setEditingPersonnelId(null);
+            await loadOrderDetails(selectedOrder.id, 'personnel');
+        } catch (saveError) {
+            setDetailError(saveError.message);
+        }
+    };
+    const deletePersonnelLine = async (lineId) => {
+        if (!selectedOrder || !canUpdate) return;
+        try {
+            const response = await apiFetch(`${API_URL}/${selectedOrder.id}/personnel/${lineId}`, { method: 'DELETE' });
+            if (!response.ok) throw new Error(await getErrorMessage(response, 'İş emri personeli kaldırılamadı.'));
+            await loadOrderDetails(selectedOrder.id, 'personnel');
+        } catch (deleteError) {
+            setDetailError(deleteError.message);
+        }
+    };
+    const changeMaterialIssuePolicy = async (timing) => {
+        try {
+            const response = await apiFetch(`${API_URL}/material-issue-policy`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ timing }),
+            });
+            if (!response.ok) throw new Error(await getErrorMessage(response, 'Stok düşüm ayarı kaydedilemedi.'));
+            const saved = await response.json();
+            setMaterialIssuePolicy(saved.timing);
+            setError('');
+        } catch (policyError) {
+            setError(policyError.message);
+        }
+    };
 
     if (isFilterView) {
         return (
@@ -399,6 +561,23 @@ function WorkOrdersPage() {
                     <div className="hys-table-actions" role="toolbar" aria-label="İş emirleri tablosu işlemleri">
                         <ActionButton action="add" disabled={!canCreate || !hasStatusDefinitions} onClick={openNew}>Yeni İş Emri</ActionButton>
                         <ActionButton action="edit" variant="edit" disabled={!selectedOrder || !canUpdate} onClick={() => openEdit(selectedOrder)}>Düzenle</ActionButton>
+                        <ActionButton
+                            action="detail"
+                            variant="secondary"
+                            disabled={!selectedOrder}
+                            onClick={() => openDetails(selectedOrder)}
+                        >
+                            Kullanılan Malzemeler / Çalışan Personel
+                        </ActionButton>
+                        {canManageIssuePolicy && (
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+                                Yeni iş emirlerinde stok düşümü
+                                <select value={materialIssuePolicy} onChange={(event) => changeMaterialIssuePolicy(event.target.value)} style={fieldStyle}>
+                                    <option value="on-save">Malzeme kaydedilince</option>
+                                    <option value="on-close">İş emri kapatılınca</option>
+                                </select>
+                            </label>
+                        )}
                         <ExcelExportButton
                             permissionModule="work-orders"
                             rows={sortedRows}
@@ -556,6 +735,127 @@ function WorkOrdersPage() {
                     </div>
                 </div>
             )}
+            {isDetailsOpen && selectedOrder && (
+                <div className="hys-full-page-editor">
+                    <div style={{ width: 'min(1050px, 96vw)', maxHeight: '94vh', overflowY: 'auto', padding: '24px', borderRadius: '12px', backgroundColor: '#ffffff', color: '#1e293b', boxShadow: '0 12px 32px rgba(0,0,0,0.2)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: '12px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: '18px' }}>{selectedOrder.number} - {selectedOrder.title}</h2>
+                                <span style={{ fontSize: '12px', color: '#64748b' }}>Malzeme stok hareketi {selectedOrder.materialIssueTiming === 'on-save' ? 'satır kaydedildiğinde' : 'iş emri kapatıldığında'} oluşur.</span>
+                            </div>
+                            <ActionButton action="cancel" variant="secondary" onClick={() => setIsDetailsOpen(false)}>Kapat</ActionButton>
+                        </div>
+                        <div role="tablist" aria-label="İş emri detayları" style={{ display: 'flex', gap: '8px', margin: '14px 0' }}>
+                            <button type="button" role="tab" aria-selected={detailTab === 'materials'} onClick={() => switchDetailTab('materials')} style={tabButtonStyle(detailTab === 'materials')}>Kullanılan Malzemeler</button>
+                            <button type="button" role="tab" aria-selected={detailTab === 'personnel'} onClick={() => switchDetailTab('personnel')} style={tabButtonStyle(detailTab === 'personnel')}>Çalışan Personel</button>
+                        </div>
+                        {detailError && <div role="alert" style={{ padding: '10px', marginBottom: '12px', borderRadius: '7px', background: '#fee2e2', color: '#991b1b' }}>{detailError}</div>}
+                        {detailLoading ? <p>Detaylar yükleniyor...</p> : detailTab === 'materials' ? (
+                            <>
+                                {canManageMaterials && (
+                                    <form onSubmit={saveMaterialLine} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', marginBottom: '16px', padding: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                                        <label style={detailLabelStyle}>Malzeme *
+                                            <select required value={materialForm.itemId} onChange={(event) => setMaterialForm((current) => ({ ...current, itemId: event.target.value }))} style={fieldStyle}>
+                                                <option value="">Malzeme seçin</option>
+                                                {detailLookups.items.filter((item) => item.isActive).map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
+                                            </select>
+                                        </label>
+                                        <label style={detailLabelStyle}>Depo *
+                                            <select required value={materialForm.warehouseId} onChange={(event) => setMaterialForm((current) => ({ ...current, warehouseId: event.target.value }))} style={fieldStyle}>
+                                                <option value="">Depo seçin</option>
+                                                {detailLookups.warehouses.filter((warehouse) => warehouse.isActive).map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} - {warehouse.name}</option>)}
+                                            </select>
+                                        </label>
+                                        <label style={detailLabelStyle}>Miktar *
+                                            <input required min="0.01" step="0.01" type="number" value={materialForm.quantity} onChange={(event) => setMaterialForm((current) => ({ ...current, quantity: event.target.value }))} style={fieldStyle} />
+                                        </label>
+                                        {canViewCosts && <label style={detailLabelStyle}>Birim Maliyet
+                                            <input min="0" step="0.01" type="number" value={materialForm.unitPrice} onChange={(event) => setMaterialForm((current) => ({ ...current, unitPrice: event.target.value }))} style={fieldStyle} />
+                                        </label>}
+                                        <label style={{ ...detailLabelStyle, gridColumn: '1 / -1' }}>Açıklama
+                                            <input maxLength={500} value={materialForm.description} onChange={(event) => setMaterialForm((current) => ({ ...current, description: event.target.value }))} style={fieldStyle} />
+                                        </label>
+                                        <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                                            {editingMaterialId && <ActionButton action="cancel" variant="secondary" onClick={() => { setEditingMaterialId(null); setMaterialForm(emptyMaterialForm); }}>Vazgeç</ActionButton>}
+                                            <ActionButton action={editingMaterialId ? 'edit' : 'add'} variant="secondary" type="submit">{editingMaterialId ? 'Malzeme Satırını Güncelle' : 'Malzeme Ekle'}</ActionButton>
+                                        </div>
+                                    </form>
+                                )}
+                                <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                                        <thead><tr style={{ textAlign: 'left', background: '#f1f5f9' }}>
+                                            {['Malzeme', 'Depo', 'Miktar', ...(canViewCosts ? ['Birim Maliyet'] : []), 'Açıklama', ...(canManageMaterials ? ['İşlem'] : [])].map((label) => <th key={label} style={{ padding: '9px' }}>{label}</th>)}
+                                        </tr></thead>
+                                        <tbody>
+                                            {orderMaterials.map((line) => (
+                                                <tr key={line.id} style={{ borderTop: '1px solid #e2e8f0' }}>
+                                                    <td style={detailCellStyle}>{line.itemCode} - {line.itemName}</td>
+                                                    <td style={detailCellStyle}>{line.warehouseCode} - {line.warehouseName}</td>
+                                                    <td style={detailCellStyle}>{line.quantity}</td>
+                                                    {canViewCosts && <td style={detailCellStyle}>{line.unitPrice ?? '-'}</td>}
+                                                    <td style={detailCellStyle}>{line.description || '-'}</td>
+                                                    {canManageMaterials && <td style={detailCellStyle}>
+                                                        <ActionButton action="edit" variant="secondary" onClick={() => {
+                                                            setEditingMaterialId(line.id);
+                                                            setMaterialForm({ itemId: String(line.itemId), warehouseId: String(line.warehouseId), quantity: String(line.quantity), unitPrice: String(line.unitPrice ?? 0), description: line.description || '' });
+                                                        }}>Düzenle</ActionButton>
+                                                        <ActionButton action="delete" variant="secondary" onClick={() => deleteMaterialLine(line.id)}>Kaldır</ActionButton>
+                                                    </td>}
+                                                </tr>
+                                            ))}
+                                            {orderMaterials.length === 0 && <tr><td colSpan={canManageMaterials ? (canViewCosts ? 6 : 5) : (canViewCosts ? 5 : 4)} style={{ padding: '20px', textAlign: 'center', color: '#64748b' }}>Bu iş emrinde malzeme yok.</td></tr>}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                {canUpdate && (
+                                    <form onSubmit={savePersonnelLine} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', marginBottom: '16px', padding: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                                        {!editingPersonnelId && <label style={detailLabelStyle}>Personel *
+                                            <select required value={personnelForm.personnelId} onChange={(event) => setPersonnelForm((current) => ({ ...current, personnelId: event.target.value }))} style={fieldStyle}>
+                                                <option value="">Personel seçin</option>
+                                                {detailLookups.personnel.filter((person) => person.isActive && !orderPersonnel.some((line) => line.personnelId === person.id)).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+                                            </select>
+                                        </label>}
+                                        <label style={detailLabelStyle}>Çalışma Saati
+                                            <input min="0" max="10000" step="0.25" type="number" value={personnelForm.hoursWorked} onChange={(event) => setPersonnelForm((current) => ({ ...current, hoursWorked: event.target.value }))} style={fieldStyle} />
+                                        </label>
+                                        <label style={{ ...detailLabelStyle, gridColumn: '1 / -1' }}>Açıklama
+                                            <input maxLength={500} value={personnelForm.description} onChange={(event) => setPersonnelForm((current) => ({ ...current, description: event.target.value }))} style={fieldStyle} />
+                                        </label>
+                                        <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                                            {editingPersonnelId && <ActionButton action="cancel" variant="secondary" onClick={() => { setEditingPersonnelId(null); setPersonnelForm(emptyPersonnelForm); }}>Vazgeç</ActionButton>}
+                                            <ActionButton action={editingPersonnelId ? 'edit' : 'add'} variant="secondary" type="submit">{editingPersonnelId ? 'Çalışanı Güncelle' : 'Çalışan Ekle'}</ActionButton>
+                                        </div>
+                                    </form>
+                                )}
+                                <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                                        <thead><tr style={{ textAlign: 'left', background: '#f1f5f9' }}>
+                                            {['Personel', 'Çalışma Saati', 'Açıklama', ...(canUpdate ? ['İşlem'] : [])].map((label) => <th key={label} style={{ padding: '9px' }}>{label}</th>)}
+                                        </tr></thead>
+                                        <tbody>
+                                            {orderPersonnel.map((line) => (
+                                                <tr key={line.id} style={{ borderTop: '1px solid #e2e8f0' }}>
+                                                    <td style={detailCellStyle}>{line.personnelName}</td>
+                                                    <td style={detailCellStyle}>{line.hoursWorked ?? '-'}</td>
+                                                    <td style={detailCellStyle}>{line.description || '-'}</td>
+                                                    {canUpdate && <td style={detailCellStyle}>
+                                                        <ActionButton action="edit" variant="secondary" onClick={() => { setEditingPersonnelId(line.id); setPersonnelForm({ personnelId: String(line.personnelId), hoursWorked: String(line.hoursWorked ?? ''), description: line.description || '' }); }}>Düzenle</ActionButton>
+                                                        <ActionButton action="delete" variant="secondary" onClick={() => deletePersonnelLine(line.id)}>Kaldır</ActionButton>
+                                                    </td>}
+                                                </tr>
+                                            ))}
+                                            {orderPersonnel.length === 0 && <tr><td colSpan={canUpdate ? 4 : 3} style={{ padding: '20px', textAlign: 'center', color: '#64748b' }}>Bu iş emrine çalışan eklenmemiş.</td></tr>}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
@@ -572,6 +872,9 @@ const fieldStyle = {
     color: '#1e293b',
     font: 'inherit',
 };
+const detailLabelStyle = { display: 'grid', gap: '5px', fontSize: '12px', fontWeight: 600 };
+const detailCellStyle = { padding: '9px', borderTop: '1px solid #e2e8f0' };
+const tabButtonStyle = (active) => ({ padding: '8px 14px', border: '1px solid #cbd5e1', borderRadius: '7px', background: active ? '#dbeafe' : '#fff', color: active ? '#1e40af' : '#334155', fontWeight: 600, cursor: 'pointer' });
 
 function FilterSelect({ label, value, onChange, options }) {
     return (

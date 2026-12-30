@@ -177,7 +177,8 @@ public sealed class FinanceMovementsController(AppDbContext db) : ControllerBase
         var oldInventoryMovements = await db.ItemMovements
             .Where(itemMovement => oldInventoryIds.Contains(itemMovement.Id))
             .ToListAsync(cancellationToken);
-        db.ItemMovements.RemoveRange(oldInventoryMovements);
+        foreach (var inventoryMovement in oldInventoryMovements)
+            inventoryMovement.IsActive = false;
         db.FinanceMovementLines.RemoveRange(existingLines);
         await db.SaveChangesAsync(cancellationToken);
         movement.Lines.Clear();

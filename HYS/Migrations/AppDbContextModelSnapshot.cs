@@ -1020,6 +1020,9 @@ namespace HYS.Migrations
                     b.Property<string>("ExternalReferenceId")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
                     b.Property<int>("ItemId")
                         .HasColumnType("int");
 
@@ -1348,6 +1351,107 @@ namespace HYS.Migrations
                     b.ToTable("MaterialUnitPrices");
                 });
 
+            modelBuilder.Entity("HYS.Models.Personnel", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Department")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("EmploymentEndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("EmploymentStartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("GrossDailyPay")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("GrossMonthlySalary")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("GroupName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("JobTitle")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("NationalId")
+                        .HasMaxLength(11)
+                        .HasColumnType("nvarchar(11)");
+
+                    b.Property<decimal?>("NetDailyPay")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("NetMonthlySalary")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("PayType")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("PdksNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Project")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<TimeSpan?>("SaturdayEndTime")
+                        .HasColumnType("time");
+
+                    b.Property<TimeSpan?>("SaturdayStartTime")
+                        .HasColumnType("time");
+
+                    b.Property<string>("Section")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("WeekOffDays")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<TimeSpan?>("WeekdayEndTime")
+                        .HasColumnType("time");
+
+                    b.Property<TimeSpan?>("WeekdayStartTime")
+                        .HasColumnType("time");
+
+                    b.Property<string>("WorkStyle")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PdksNumber")
+                        .IsUnique()
+                        .HasFilter("[PdksNumber] IS NOT NULL AND [PdksNumber] <> ''");
+
+                    b.ToTable("Personnel");
+                });
+
             modelBuilder.Entity("HYS.Models.ProgressBilling", b =>
                 {
                     b.Property<int>("Id")
@@ -1600,6 +1704,9 @@ namespace HYS.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<int>("MaterialIssueTiming")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("PlannedEndAtUtc")
                         .HasColumnType("datetime2");
 
@@ -1670,6 +1777,9 @@ namespace HYS.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsClosed")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -1686,6 +1796,114 @@ namespace HYS.Migrations
                         .IsUnique();
 
                     b.ToTable("WorkOrderDefinitions");
+                });
+
+            modelBuilder.Entity("HYS.Models.WorkOrderMaterialIssuePolicy", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Timing")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("WorkOrderMaterialIssuePolicies");
+                });
+
+            modelBuilder.Entity("HYS.Models.WorkOrderMaterialLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ItemMovementId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WorkOrderId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("ItemMovementId")
+                        .IsUnique()
+                        .HasFilter("[ItemMovementId] IS NOT NULL");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("WorkOrderId");
+
+                    b.ToTable("WorkOrderMaterialLines");
+                });
+
+            modelBuilder.Entity("HYS.Models.WorkOrderPersonnelLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal?>("HoursWorked")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PersonnelId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("WorkOrderId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PersonnelId");
+
+                    b.HasIndex("WorkOrderId", "PersonnelId")
+                        .IsUnique();
+
+                    b.ToTable("WorkOrderPersonnelLines");
                 });
 
             modelBuilder.Entity("HYS.Models.AppRolePermission", b =>
@@ -2140,6 +2358,59 @@ namespace HYS.Migrations
                     b.Navigation("WorkType");
                 });
 
+            modelBuilder.Entity("HYS.Models.WorkOrderMaterialLine", b =>
+                {
+                    b.HasOne("HYS.Models.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HYS.Models.ItemMovement", "ItemMovement")
+                        .WithOne()
+                        .HasForeignKey("HYS.Models.WorkOrderMaterialLine", "ItemMovementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HYS.Models.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HYS.Models.WorkOrder", "WorkOrder")
+                        .WithMany("Materials")
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("ItemMovement");
+
+                    b.Navigation("Warehouse");
+
+                    b.Navigation("WorkOrder");
+                });
+
+            modelBuilder.Entity("HYS.Models.WorkOrderPersonnelLine", b =>
+                {
+                    b.HasOne("HYS.Models.Personnel", "Personnel")
+                        .WithMany()
+                        .HasForeignKey("PersonnelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HYS.Models.WorkOrder", "WorkOrder")
+                        .WithMany("Personnel")
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Personnel");
+
+                    b.Navigation("WorkOrder");
+                });
+
             modelBuilder.Entity("HYS.Models.AppRole", b =>
                 {
                     b.Navigation("Permissions");
@@ -2181,6 +2452,13 @@ namespace HYS.Migrations
             modelBuilder.Entity("HYS.Models.SalesContract", b =>
                 {
                     b.Navigation("UnitPrices");
+                });
+
+            modelBuilder.Entity("HYS.Models.WorkOrder", b =>
+                {
+                    b.Navigation("Materials");
+
+                    b.Navigation("Personnel");
                 });
 #pragma warning restore 612, 618
         }

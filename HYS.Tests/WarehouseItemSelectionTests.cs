@@ -132,7 +132,8 @@ public sealed class WarehouseItemSelectionTests
                 WarehouseId INTEGER NOT NULL,
                 ItemId INTEGER NOT NULL,
                 MovementType INTEGER NOT NULL,
-                Quantity NUMERIC NOT NULL
+                Quantity NUMERIC NOT NULL,
+                IsActive INTEGER NOT NULL DEFAULT 1
             );
             CREATE INDEX IX_StockMovements_WarehouseId ON StockMovements(WarehouseId);
             CREATE INDEX IX_StockMovements_ItemId ON StockMovements(ItemId);

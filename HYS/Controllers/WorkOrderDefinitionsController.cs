@@ -52,6 +52,7 @@ public sealed class WorkOrderDefinitionsController(AppDbContext db) : Controller
             Code = code!,
             Name = name!,
             IsActive = request.IsActive,
+            IsClosed = normalizedKind == "status" && request.IsClosed,
             CreatedAtUtc = DateTime.UtcNow,
         };
         db.WorkOrderDefinitions.Add(definition);
@@ -85,6 +86,7 @@ public sealed class WorkOrderDefinitionsController(AppDbContext db) : Controller
         definition.Code = code!;
         definition.Name = name!;
         definition.IsActive = request.IsActive;
+        definition.IsClosed = normalizedKind == "status" && request.IsClosed;
         await db.SaveChangesAsync(cancellationToken);
 
         return Ok(definition);
@@ -108,4 +110,4 @@ public sealed class WorkOrderDefinitionsController(AppDbContext db) : Controller
     }
 }
 
-public sealed record SaveWorkOrderDefinitionRequest(string? Code, string? Name, bool IsActive);
+public sealed record SaveWorkOrderDefinitionRequest(string? Code, string? Name, bool IsActive, bool IsClosed = false);

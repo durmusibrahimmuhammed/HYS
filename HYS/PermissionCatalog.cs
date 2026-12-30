@@ -54,7 +54,15 @@ public static class PermissionCatalog
         new PermissionDefinition("work-orders.create", "İş emri oluştur", "Bakım Yönetimi"),
         new PermissionDefinition("work-orders.update", "İş emrini düzenle", "Bakım Yönetimi"),
         new PermissionDefinition("work-orders.material-issue", "İş emrinden malzeme stok çıkışı yap", "Bakım Yönetimi"),
+        new PermissionDefinition("work-orders.material-issue-policy.manage", "İş emri stok düşüm zamanını yönet", "Bakım Yönetimi"),
         new PermissionDefinition("work-orders.cost.read", "İş emri maliyetlerini görüntüle", "Bakım Yönetimi"),
+        new PermissionDefinition("personnel.read", "Personel bilgilerini görüntüle", "Personel"),
+        new PermissionDefinition("personnel.create", "Personel oluştur", "Personel"),
+        new PermissionDefinition("personnel.update", "Personel bilgilerini düzenle", "Personel"),
+        new PermissionDefinition("personnel.identity.read", "Personel kimlik bilgilerini görüntüle", "Personel"),
+        new PermissionDefinition("personnel.identity.update", "Personel kimlik bilgilerini düzenle", "Personel"),
+        new PermissionDefinition("personnel.compensation.read", "Personel ücret bilgilerini görüntüle", "Personel"),
+        new PermissionDefinition("personnel.compensation.update", "Personel ücret bilgilerini düzenle", "Personel"),
         new PermissionDefinition("data-import.read", "Aktarım şablonu ve önizleme", "Aktarım"),
         new PermissionDefinition("data-import.execute", "Veri aktarımını uygula", "Aktarım"),
         new PermissionDefinition("integrations.read", "Dış bağlantıları görüntüle", "Aktarım"),
@@ -85,6 +93,7 @@ public static class PermissionCatalog
         ("progress-billings", "Hakediş işlemleri", "Satış & Hakediş"),
         ("finance", "Finans Hareketleri", "Finans Yönetimi"),
         ("work-orders", "İş Emirleri", "Bakım Yönetimi"),
+        ("personnel", "Personel", "Personel"),
         ("integrations", "Dış bağlantı tanımları", "Aktarım"),
     ];
 

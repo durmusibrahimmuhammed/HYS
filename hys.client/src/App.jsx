@@ -27,6 +27,7 @@ import MaterialGroupsPage from './pages/MaterialGroupsPage';
 import MaterialSubgroupsPage from './pages/MaterialSubgroupsPage';
 import MaterialCatalogPage from './pages/MaterialCatalogPage';
 import WorkOrdersPage from './pages/WorkOrdersPage';
+import PersonnelPage from './pages/PersonnelPage';
 import FinanceMovementsPage from './pages/FinanceMovementsPage';
 import FinanceStatusDefinitionsPage from './pages/FinanceStatusDefinitionsPage';
 import MaterialRecipesPage from './pages/MaterialRecipesPage';
@@ -1254,6 +1255,7 @@ function App() {
                 {activePage === 'contracts' && <ScreenFrame><SalesContractsPage /></ScreenFrame>}
                 {activePage === 'progress-billing' && <ScreenFrame><ProgressBillingsPage /></ScreenFrame>}
                 {activePage === 'work-orders' && <ScreenFrame><WorkOrdersPage /></ScreenFrame>}
+                {activePage === 'personnel' && <ScreenFrame><PersonnelPage /></ScreenFrame>}
                 {activePage === 'finance-movements' && <ScreenFrame><FinanceMovementsPage shortcutMap={shortcutMap} /></ScreenFrame>}
                 {activePage === 'finance-status-definitions' && <ScreenFrame><FinanceStatusDefinitionsPage shortcutMap={shortcutMap} /></ScreenFrame>}
                 {activePage === 'material-recipes' && <ScreenFrame><MaterialRecipesPage shortcutMap={shortcutMap} /></ScreenFrame>}
@@ -1277,7 +1279,7 @@ function App() {
                 {activePage === 'appearance-settings' && <ScreenFrame><AppearanceSettingsPage value={appearance} onChange={setAppearance} /></ScreenFrame>}
                 {activePage === 'audit-logs' && <ScreenFrame><AuditLogsPage /></ScreenFrame>}
                 {activePage &&
-                !['home', 'help', 'favorites', 'warehouses', 'material-types', 'material-scopes', 'material-groups', 'material-subgroups', 'material-recipes', 'items', 'stock-movements', 'excel-import', 'integration-params', 'asset-cards', 'currents', 'current-definitions', 'custody', 'contracts', 'progress-billing', 'work-orders', 'finance-movements', 'finance-status-definitions', 'ai-assistant', 'user-admin', 'permission-catalog', 'account-security', 'appearance-settings', 'audit-logs'].includes(activePage) &&
+                !['home', 'help', 'favorites', 'warehouses', 'material-types', 'material-scopes', 'material-groups', 'material-subgroups', 'material-recipes', 'items', 'stock-movements', 'excel-import', 'integration-params', 'asset-cards', 'currents', 'current-definitions', 'custody', 'contracts', 'progress-billing', 'work-orders', 'personnel', 'finance-movements', 'finance-status-definitions', 'ai-assistant', 'user-admin', 'permission-catalog', 'account-security', 'appearance-settings', 'audit-logs'].includes(activePage) &&
                 !WORK_ORDER_DEFINITION_SCREENS.some((screen) => screen.id === activePage) && (
                         <div style={{ padding: '64px 32px', textAlign: 'center', color: '#475569' }}>
                             <h2 style={{ marginBottom: '8px' }}>{activeScreenObj?.label}</h2>

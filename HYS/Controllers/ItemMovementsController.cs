@@ -385,7 +385,7 @@ namespace HYS.Controllers
         public async Task<IActionResult> UpdateMovement(int id, ItemMovement updated)
         {
             var existing = await _context.ItemMovements.FindAsync(id);
-            if (existing == null)
+            if (existing == null || !existing.IsActive)
                 return NotFound("Stok hareketi bulunamadı.");
 
             if (updated.Quantity <= 0)
@@ -627,7 +627,8 @@ namespace HYS.Controllers
                 return BadRequest(new { message = $"Kaynak depoda yetersiz stok! Mevcut miktar: {stock}" });
 
             await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-            _context.ItemMovements.RemoveRange(oldLines);
+            foreach (var movement in oldLines)
+                movement.IsActive = false;
             var description = request.Description;
             var createdAt = DateTime.UtcNow;
             _context.ItemMovements.AddRange(

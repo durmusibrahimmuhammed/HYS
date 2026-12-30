@@ -31,6 +31,10 @@ public sealed class WorkOrder
     public int? WaitingReasonId { get; set; }
     public WorkOrderDefinition? WaitingReason { get; set; }
 
+    public WorkOrderMaterialIssueTiming MaterialIssueTiming { get; set; } = WorkOrderMaterialIssueTiming.OnSave;
+    public ICollection<WorkOrderMaterialLine> Materials { get; set; } = new List<WorkOrderMaterialLine>();
+    public ICollection<WorkOrderPersonnelLine> Personnel { get; set; } = new List<WorkOrderPersonnelLine>();
+
     public DateTime RequestedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? PlannedStartAtUtc { get; set; }
     public DateTime? PlannedEndAtUtc { get; set; }

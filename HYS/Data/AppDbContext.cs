@@ -43,6 +43,10 @@ namespace HYS.Data
         public DbSet<ProgressBillingLine> ProgressBillingLines { get; set; }
         public DbSet<WorkOrderDefinition> WorkOrderDefinitions { get; set; }
         public DbSet<WorkOrder> WorkOrders { get; set; }
+        public DbSet<WorkOrderMaterialLine> WorkOrderMaterialLines { get; set; }
+        public DbSet<WorkOrderPersonnelLine> WorkOrderPersonnelLines { get; set; }
+        public DbSet<WorkOrderMaterialIssuePolicy> WorkOrderMaterialIssuePolicies { get; set; }
+        public DbSet<Personnel> Personnel { get; set; }
         public DbSet<FinanceDefinition> FinanceDefinitions { get; set; }
         public DbSet<FinanceExchangeRate> FinanceExchangeRates { get; set; }
         public DbSet<FinanceMovement> FinanceMovements { get; set; }
@@ -177,7 +181,12 @@ namespace HYS.Data
             name.Contains("Protected", StringComparison.OrdinalIgnoreCase) ||
             name.Contains("Credential", StringComparison.OrdinalIgnoreCase) ||
             name.Contains("ConnectionString", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("ApiKey", StringComparison.OrdinalIgnoreCase);
+            name.Contains("ApiKey", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("NationalId", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Pdks", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Salary", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("DailyPay", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("PayType", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsInternalAuditField(Type entityType, string name) =>
             entityType == typeof(AppUser) && name is nameof(AppUser.FailedLoginCount) or nameof(AppUser.LockoutUntilUtc) or nameof(AppUser.SecurityVersion) or nameof(AppUser.LastTwoFactorStep);
@@ -450,6 +459,9 @@ namespace HYS.Data
                 .HasIndex(definition => new { definition.Kind, definition.Code })
                 .IsUnique();
 
+            modelBuilder.Entity<ItemMovement>()
+                .HasQueryFilter(movement => movement.IsActive);
+
             modelBuilder.Entity<WorkOrder>()
                 .HasIndex(order => order.RequestedAtUtc);
 
@@ -488,6 +500,57 @@ namespace HYS.Data
                 .WithMany()
                 .HasForeignKey(order => order.WaitingReasonId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<WorkOrderMaterialLine>()
+                .HasOne(line => line.WorkOrder)
+                .WithMany(order => order.Materials)
+                .HasForeignKey(line => line.WorkOrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<WorkOrderMaterialLine>()
+                .HasOne(line => line.Item)
+                .WithMany()
+                .HasForeignKey(line => line.ItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<WorkOrderMaterialLine>()
+                .HasOne(line => line.Warehouse)
+                .WithMany()
+                .HasForeignKey(line => line.WarehouseId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<WorkOrderMaterialLine>()
+                .HasOne(line => line.ItemMovement)
+                .WithOne()
+                .HasForeignKey<WorkOrderMaterialLine>(line => line.ItemMovementId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<WorkOrderPersonnelLine>()
+                .HasOne(line => line.WorkOrder)
+                .WithMany(order => order.Personnel)
+                .HasForeignKey(line => line.WorkOrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<WorkOrderPersonnelLine>()
+                .HasOne(line => line.Personnel)
+                .WithMany()
+                .HasForeignKey(line => line.PersonnelId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<WorkOrderPersonnelLine>()
+                .HasIndex(line => new { line.WorkOrderId, line.PersonnelId })
+                .IsUnique();
+
+            modelBuilder.Entity<WorkOrderMaterialIssuePolicy>()
+                .HasKey(policy => policy.Id);
+            modelBuilder.Entity<WorkOrderMaterialIssuePolicy>()
+                .Property(policy => policy.Id)
+                .ValueGeneratedNever();
+
+            modelBuilder.Entity<Personnel>()
+                .HasIndex(person => person.PdksNumber)
+                .IsUnique()
+                .HasFilter("[PdksNumber] IS NOT NULL AND [PdksNumber] <> ''");
 
             modelBuilder.Entity<ItemMovement>()
                 .ToTable("StockMovements");

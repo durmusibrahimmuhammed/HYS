@@ -1,5 +1,6 @@
 using HYS.Data;
 using HYS.Models;
+using HYS.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,7 +36,7 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
             .AsNoTracking()
             .Where(definition => definition.IsActive)
             .OrderBy(definition => definition.Code)
-            .Select(definition => new WorkOrderDefinitionDto(definition.Id, definition.Kind, definition.Code, definition.Name))
+            .Select(definition => new WorkOrderDefinitionDto(definition.Id, definition.Kind, definition.Code, definition.Name, definition.IsClosed))
             .ToListAsync(cancellationToken);
         var assets = await db.FixedAssets
             .AsNoTracking()
@@ -48,6 +49,39 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
         return Ok(new WorkOrderLookupsDto(definitions, assets));
     }
 
+    [HttpGet("material-issue-policy")]
+    public async Task<ActionResult<WorkOrderMaterialIssuePolicyDto>> GetMaterialIssuePolicy(CancellationToken cancellationToken)
+    {
+        var policy = await db.WorkOrderMaterialIssuePolicies
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == WorkOrderMaterialIssuePolicy.SingletonId, cancellationToken);
+        return Ok(new WorkOrderMaterialIssuePolicyDto(ToPolicyName(policy?.Timing ?? WorkOrderMaterialIssueTiming.OnSave)));
+    }
+
+    [HttpPut("material-issue-policy")]
+    public async Task<IActionResult> UpdateMaterialIssuePolicy(
+        [FromBody] SaveWorkOrderMaterialIssuePolicyRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!User.HasClaim("permission", "work-orders.material-issue-policy.manage"))
+            return Forbid();
+        if (!TryParsePolicy(request.Timing, out var timing))
+            return BadRequest("Stok düşüm zamanı geçersiz.");
+
+        var policy = await db.WorkOrderMaterialIssuePolicies
+            .FirstOrDefaultAsync(item => item.Id == WorkOrderMaterialIssuePolicy.SingletonId, cancellationToken);
+        if (policy is null)
+        {
+            policy = new WorkOrderMaterialIssuePolicy { Id = WorkOrderMaterialIssuePolicy.SingletonId };
+            db.WorkOrderMaterialIssuePolicies.Add(policy);
+        }
+
+        policy.Timing = timing;
+        policy.UpdatedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(new WorkOrderMaterialIssuePolicyDto(ToPolicyName(policy.Timing)));
+    }
+
     [HttpPost]
     public async Task<ActionResult<WorkOrderDto>> Create(
         [FromBody] SaveWorkOrderRequest request,
@@ -56,8 +90,12 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
         var error = await ValidateAsync(request, cancellationToken);
         if (error is not null) return BadRequest(error);
 
+        var policy = await db.WorkOrderMaterialIssuePolicies
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == WorkOrderMaterialIssuePolicy.SingletonId, cancellationToken);
         var order = new WorkOrder();
         ApplyRequest(order, request);
+        order.MaterialIssueTiming = policy?.Timing ?? WorkOrderMaterialIssueTiming.OnSave;
         order.CreatedAtUtc = DateTime.UtcNow;
         order.UpdatedAtUtc = order.CreatedAtUtc;
         db.WorkOrders.Add(order);
@@ -76,14 +114,43 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
         var order = await db.WorkOrders.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (order is null) return NotFound("İş emri bulunamadı.");
 
+        var wasClosed = await db.WorkOrderDefinitions
+            .Where(definition => definition.Id == order.StatusId)
+            .Select(definition => definition.IsClosed)
+            .SingleAsync(cancellationToken);
         var error = await ValidateAsync(request, cancellationToken);
         if (error is not null) return BadRequest(error);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         ApplyRequest(order, request);
         order.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
 
         await LoadReferencesAsync(order, cancellationToken);
+        var isClosed = order.Status.IsClosed;
+        if (isClosed && !wasClosed &&
+            order.MaterialIssueTiming == WorkOrderMaterialIssueTiming.OnClose &&
+            await db.WorkOrderMaterialLines.AnyAsync(line => line.WorkOrderId == order.Id && line.IsActive, cancellationToken))
+        {
+            if (!User.HasClaim("permission", "work-orders.material-issue"))
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "İş emri malzemelerini stoktan düşme izniniz yok." });
+            var stockError = await new WorkOrderMaterialIssueService(db).SynchronizeAsync(order, cancellationToken);
+            if (stockError is not null) return BadRequest(new { message = stockError });
+        }
+        else if (!isClosed && wasClosed && order.MaterialIssueTiming == WorkOrderMaterialIssueTiming.OnClose)
+        {
+            var movementLines = await db.WorkOrderMaterialLines
+                .Include(line => line.ItemMovement)
+                .Where(line => line.WorkOrderId == order.Id && line.IsActive)
+                .ToListAsync(cancellationToken);
+            foreach (var line in movementLines)
+                if (line.ItemMovement is { IsActive: true } movement)
+                    movement.IsActive = false;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        await LoadReferencesAsync(order, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Ok(ToDto(order));
     }
 
@@ -180,11 +247,12 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
             order.PlannedStartAtUtc,
             order.PlannedEndAtUtc,
             order.CreatedAtUtc,
-            order.UpdatedAtUtc);
+            order.UpdatedAtUtc,
+            ToPolicyName(order.MaterialIssueTiming));
     }
 
     private static WorkOrderDefinitionDto? ToDefinitionDto(WorkOrderDefinition? definition) =>
-        definition is null ? null : new WorkOrderDefinitionDto(definition.Id, definition.Kind, definition.Code, definition.Name);
+        definition is null ? null : new WorkOrderDefinitionDto(definition.Id, definition.Kind, definition.Code, definition.Name, definition.IsClosed);
 
     private static WorkOrderAssetDto ToAssetDto(FixedAsset asset) =>
         new(
@@ -207,6 +275,20 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
         value is null ? null : DateTime.SpecifyKind(value.Value.Date, DateTimeKind.Utc);
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string ToPolicyName(WorkOrderMaterialIssueTiming timing) =>
+        timing == WorkOrderMaterialIssueTiming.OnSave ? "on-save" : "on-close";
+
+    private static bool TryParsePolicy(string? value, out WorkOrderMaterialIssueTiming timing)
+    {
+        timing = value?.Trim().ToLowerInvariant() switch
+        {
+            "on-save" => WorkOrderMaterialIssueTiming.OnSave,
+            "on-close" => WorkOrderMaterialIssueTiming.OnClose,
+            _ => (WorkOrderMaterialIssueTiming)0,
+        };
+        return Enum.IsDefined(timing);
+    }
 }
 
 public sealed record SaveWorkOrderRequest(
@@ -222,7 +304,7 @@ public sealed record SaveWorkOrderRequest(
     DateTime? PlannedStartAtUtc,
     DateTime? PlannedEndAtUtc);
 
-public sealed record WorkOrderDefinitionDto(int Id, string Kind, string Code, string Name);
+public sealed record WorkOrderDefinitionDto(int Id, string Kind, string Code, string Name, bool IsClosed = false);
 public sealed record WorkOrderAssetDto(
     int Id,
     string Code,
@@ -241,6 +323,8 @@ public sealed record WorkOrderAssetDto(
 public sealed record WorkOrderLookupsDto(
     IReadOnlyList<WorkOrderDefinitionDto> Definitions,
     IReadOnlyList<WorkOrderAssetDto> Assets);
+public sealed record SaveWorkOrderMaterialIssuePolicyRequest(string? Timing);
+public sealed record WorkOrderMaterialIssuePolicyDto(string Timing);
 public sealed record WorkOrderDto(
     int Id,
     string Number,
@@ -262,4 +346,5 @@ public sealed record WorkOrderDto(
     DateTime? PlannedStartAtUtc,
     DateTime? PlannedEndAtUtc,
     DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    string MaterialIssueTiming);

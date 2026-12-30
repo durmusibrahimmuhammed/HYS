@@ -102,6 +102,7 @@ test('Registered ready screens have route or interaction handlers outside Malzem
         'currency-units',
         'material-unit-prices',
         'work-orders',
+        'personnel',
         'work-order-statuses',
         'work-order-priorities',
         'work-order-types',

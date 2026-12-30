@@ -34,5 +34,6 @@ namespace HYS.Models
         public DataSourceType SourceType { get; set; } = DataSourceType.Manual;
         public string? ExternalReferenceId { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public bool IsActive { get; set; } = true;
     }
 }

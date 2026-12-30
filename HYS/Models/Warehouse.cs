@@ -7,7 +7,8 @@
         Excel = 2,       // Excel / CSV dosyasından yüklendi
         ExternalDb = 3,  // Başka bir ERP veritabanından çekildi
         ExternalApi = 4, // Dış API üzerinden alındı
-        AI = 5           // Yapay zekâ asistanı üzerinden oluşturuldu
+        AI = 5,          // Yapay zekâ asistanı üzerinden oluşturuldu
+        WorkOrder = 6    // İş emri malzeme satırından oluşturuldu
     }
 
     public class Warehouse

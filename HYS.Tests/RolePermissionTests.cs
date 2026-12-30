@@ -136,6 +136,40 @@ public sealed class RolePermissionTests
     }
 
     [TestMethod]
+    public async Task WorkOrderAndPersonnelRoutesUseRegisteredPermissions()
+    {
+        var routes = new[]
+        {
+            (Path: "/api/work-orders/1/material-issue", Method: HttpMethods.Get, Permission: "work-orders.read"),
+            (Path: "/api/work-orders/1/material-issue", Method: HttpMethods.Post, Permission: "work-orders.material-issue"),
+            (Path: "/api/work-orders/1/material-issue/2", Method: HttpMethods.Delete, Permission: "work-orders.material-issue"),
+            (Path: "/api/work-orders/material-issue-policy", Method: HttpMethods.Put, Permission: "work-orders.material-issue-policy.manage"),
+            (Path: "/api/work-orders/1/personnel/2", Method: HttpMethods.Delete, Permission: "work-orders.update"),
+            (Path: "/api/personnel", Method: HttpMethods.Get, Permission: "personnel.read"),
+        };
+
+        foreach (var route in routes)
+        {
+            var calledNext = false;
+            var middleware = new PermissionMiddleware(_ =>
+            {
+                calledNext = true;
+                return Task.CompletedTask;
+            });
+            var context = new DefaultHttpContext();
+            context.Request.Path = route.Path;
+            context.Request.Method = route.Method;
+            context.User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim("permission", route.Permission)],
+                "test"));
+
+            await middleware.InvokeAsync(context);
+
+            Assert.IsTrue(calledNext, $"{route.Method} {route.Path} should use {route.Permission}.");
+        }
+    }
+
+    [TestMethod]
     public async Task UnmappedApiRoutesIncludeMethodAndPathInTheError()
     {
         var middleware = new PermissionMiddleware(_ => Task.CompletedTask);

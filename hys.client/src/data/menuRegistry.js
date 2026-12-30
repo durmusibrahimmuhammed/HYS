@@ -113,6 +113,14 @@ export const MENU_TREE = [
         ],
     },
     {
+        key: 'personnel',
+        label: 'Personel Yönetimi',
+        icon: '👷',
+        children: [
+            { id: 'personnel', label: 'Personel Listesi', icon: '👥', permission: 'personnel.menu', ready: true, favorite: true, aliases: ['personel listesi', 'çalışanlar', 'personel kartları'] },
+        ],
+    },
+    {
         key: 'satis',
         label: 'Satış & Hakediş',
         icon: '📑',

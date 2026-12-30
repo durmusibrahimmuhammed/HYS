@@ -15,7 +15,7 @@ import useTablePreferences from '../hooks/useTablePreferences';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 
 const API_URL = 'https://localhost:7027/api/work-order-definitions';
-const COLUMN_KEYS = ['id', 'code', 'name', 'isActive'];
+const COLUMN_KEYS = ['id', 'code', 'name', 'isActive', 'isClosed'];
 
 const columns = [
     { key: 'id', label: 'ID', filterKey: 'id', placeholder: 'Ara...', value: (row) => row.id },
@@ -28,9 +28,16 @@ const columns = [
         placeholder: 'Aktif/Pasif',
         value: (row) => row.isActive ? 'Aktif' : 'Pasif',
     },
+    {
+        key: 'isClosed',
+        label: 'İş Emri Kapanır',
+        filterKey: 'closed',
+        placeholder: 'Evet / Hayır',
+        value: (row) => row.isClosed ? 'Evet' : 'Hayır',
+    },
 ];
 
-const emptyForm = { code: '', name: '', isActive: true };
+const emptyForm = { code: '', name: '', isActive: true, isClosed: false };
 
 const inputStyle = {
     width: '100%',
@@ -76,7 +83,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [selectedId, setSelectedId] = useState(null);
-    const [filters, setFilters] = useState({ id: '', code: '', name: '', status: '' });
+    const [filters, setFilters] = useState({ id: '', code: '', name: '', status: '', closed: '' });
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
@@ -85,6 +92,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
         code: 140,
         name: 280,
         isActive: 150,
+        isClosed: 160,
     });
     const [hiddenColumns, setHiddenColumns] = useState(() => {
         try {
@@ -115,6 +123,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
     const formRef = useRef(null);
     const selectedDefinition = definitions.find((definition) => definition.id === selectedId);
     const activeGroupKeys = hasPermission('work-orders.report') ? grouping.groupKeys : [];
+    const pageColumns = kind === 'status' ? columns : columns.filter((column) => column.key !== 'isClosed');
 
     useEffect(() => {
         localStorage.setItem(`hys-hidden-columns-work-order-definitions-${kind}`, JSON.stringify(hiddenColumns));
@@ -174,7 +183,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
         if (!definition || !hasPermission('work-orders.update')) return;
         setError('');
         setEditingId(definition.id);
-        setFormData({ code: definition.code, name: definition.name, isActive: definition.isActive });
+        setFormData({ code: definition.code, name: definition.name, isActive: definition.isActive, isClosed: definition.isClosed || false });
         setIsModalOpen(true);
         setContextMenu(null);
     };
@@ -264,6 +273,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
             code: definition.code,
             name: definition.name,
             status: definition.isActive ? 'Aktif' : 'Pasif',
+            closed: definition.isClosed ? 'Evet' : 'Hayır',
         };
         return Object.entries(filters).every(([key, filter]) =>
             String(values[key] ?? '')
@@ -283,7 +293,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
     const hasActiveFilter = Object.values(filters).some((value) => value.trim() !== '');
 
     const clearFilters = () => {
-        setFilters({ id: '', code: '', name: '', status: '' });
+        setFilters({ id: '', code: '', name: '', status: '', closed: '' });
         setPage(1);
     };
 
@@ -306,6 +316,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
             code: formData.code.trim(),
             name: formData.name.trim(),
             isActive: formData.isActive,
+            isClosed: kind === 'status' && formData.isClosed,
         };
         try {
             const url = isEdit ? `${API_URL}/${kind}/${editingId}` : `${API_URL}/${kind}`;
@@ -334,7 +345,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
         }
     };
 
-    const visibleColumns = columns.filter((column) => visibleColumnKeys.includes(column.key));
+    const visibleColumns = pageColumns.filter((column) => visibleColumnKeys.includes(column.key));
 
     if (isFilterView) {
         return (
@@ -359,6 +370,12 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                     Aktif
                     <input value={filters.status} onChange={(event) => handleFilterChange('status', event.target.value)} placeholder="Aktif / Pasif" />
                 </label>
+                {kind === 'status' && (
+                    <label className="hys-page-filter-field">
+                        İş Emri Kapanır
+                        <input value={filters.closed} onChange={(event) => handleFilterChange('closed', event.target.value)} placeholder="Evet / Hayır" />
+                    </label>
+                )}
             </PageFilterView>
         );
     }
@@ -383,7 +400,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                         <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedDefinition)} disabled={!selectedDefinition || !hasPermission('work-orders.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
                         <DefinitionExcelTransfer screenId={definitionScreenId} />
                         <ColumnVisibilityMenu
-                            columns={columns.map(({ key, label }) => ({ key, label }))}
+                            columns={pageColumns.map(({ key, label }) => ({ key, label }))}
                             hiddenColumns={hiddenColumns}
                             setHiddenColumns={setHiddenColumns}
                             draggedColumn={draggedColumn}
@@ -438,7 +455,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                                     <GroupedTableRows
                                         rows={tableRows}
                                         groupKeys={activeGroupKeys}
-                                        columns={columns}
+                                        columns={pageColumns}
                                         getGroupValue={(row, key) => key === 'isActive' ? (row.isActive ? 'Aktif' : 'Pasif') : row[key]}
                                         colSpan={visibleColumns.length}
                                         renderRow={(definition) => {
@@ -507,6 +524,12 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                                 <input type="checkbox" checked={formData.isActive} onChange={(event) => setFormData((current) => ({ ...current, isActive: event.target.checked }))} />
                                 Aktif
                             </label>
+                            {kind === 'status' && (
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+                                    <input type="checkbox" checked={formData.isClosed} onChange={(event) => setFormData((current) => ({ ...current, isClosed: event.target.checked }))} />
+                                    Bu durum iş emrini kapatır ve tanımlı zamanlamaya göre stok çıkışı yapar
+                                </label>
+                            )}
                             {error && <div role="alert" style={{ padding: '10px', borderRadius: '7px', backgroundColor: '#fef2f2', color: '#b91c1c', fontSize: '13px' }}>{error}</div>}
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
                                 <ActionButton action="cancel" variant="secondary" onClick={() => setIsModalOpen(false)}>İptal ({shortcutMap.CLOSE_MODAL})</ActionButton>
