@@ -44,6 +44,11 @@ namespace HYS.Controllers
             warehouse.Code = code;
             warehouse.Name = name;
             warehouse.CreatedAt = DateTime.UtcNow;
+            if (warehouse.IsDefault)
+            {
+                var existingDefaults = await _context.Warehouses.Where(item => item.IsDefault).ToListAsync();
+                foreach (var item in existingDefaults) item.IsDefault = false;
+            }
             _context.Warehouses.Add(warehouse);
             await _context.SaveChangesAsync();
 
@@ -64,6 +69,12 @@ namespace HYS.Controllers
             existing.Name = updatedWarehouse.Name;
             existing.Location = updatedWarehouse.Location;
             existing.IsActive = updatedWarehouse.IsActive;
+            existing.IsDefault = existing.IsActive && updatedWarehouse.IsDefault;
+            if (existing.IsDefault)
+            {
+                var existingDefaults = await _context.Warehouses.Where(item => item.IsDefault && item.Id != id).ToListAsync();
+                foreach (var item in existingDefaults) item.IsDefault = false;
+            }
             existing.SourceType = updatedWarehouse.SourceType;
             existing.ExternalReferenceId = updatedWarehouse.ExternalReferenceId;
 

@@ -14,6 +14,7 @@ import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ActionButton from '../components/ActionButton';
 import PageFilterView from '../components/PageFilterView';
 import PageViewTabs from '../components/PageViewTabs';
+import EntityAttachments from '../components/EntityAttachments';
 
 const API_URL = 'https://localhost:7027/api/currents';
 const DEFINITIONS_URL = 'https://localhost:7027/api/current-definitions';
@@ -139,7 +140,14 @@ function CurrentsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+N', EDIT_RECORD: 'Ctrl
         if (!hasPermission('currents.create')) return;
         setError('');
         setEditingId(null);
-        setForm({ ...emptyForm });
+        const defaultFor = (kind) => definitions.find((definition) => definition.kind === kind && definition.isActive && definition.isDefault);
+        setForm({
+            ...emptyForm,
+            typeId: defaultFor('type') ? String(defaultFor('type').id) : '',
+            categoryId: defaultFor('category') ? String(defaultFor('category').id) : '',
+            paymentMethodId: defaultFor('payment-method') ? String(defaultFor('payment-method').id) : '',
+            paymentTermId: defaultFor('payment-term') ? String(defaultFor('payment-term').id) : '',
+        });
         setModalOpen(true);
     };
 
@@ -248,6 +256,7 @@ function CurrentsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+N', EDIT_RECORD: 'Ctrl
             <div className="hys-table-actions" role="toolbar" aria-label="Cari tablosu işlemleri">
                 <ActionButton action="add" onClick={openNew} disabled={!hasPermission('currents.create')}>Yeni Cari ({shortcutMap.NEW_RECORD})</ActionButton>
                 <ActionButton action="edit" variant="edit" onClick={() => openEdit(selected)} disabled={!selected || !hasPermission('currents.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                <EntityAttachments entityType="currents" entityId={selected?.id} permissionModule="currents" />
                 <ListToolbarCount>Filtrelenen: <strong>{pagination.totalCount}</strong> / Toplam: <strong>{currents.length}</strong></ListToolbarCount>
             </div>
             <ColumnGroupingBar columns={fields} groupKeys={grouping.groupKeys} setGroupKeys={grouping.setGroupKeys} permissionModule="currents" />
@@ -309,6 +318,7 @@ function CurrentsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+N', EDIT_RECORD: 'Ctrl
                             </label>
                         </div>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '14px 0' }}><input type="checkbox" checked={!!form.isActive} onChange={(event) => updateForm('isActive', event.target.checked)} /> Aktif</label>
+                        {editingId && <EntityAttachments entityType="currents" entityId={editingId} permissionModule="currents" embedded />}
                         {error && <div role="alert" style={{ marginBottom: '12px', color: '#b91c1c' }}>{error}</div>}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                             <ActionButton action="cancel" variant="secondary" onClick={() => setModalOpen(false)}>İptal</ActionButton>

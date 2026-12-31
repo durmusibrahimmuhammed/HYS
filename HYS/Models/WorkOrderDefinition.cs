@@ -16,6 +16,7 @@ public sealed class WorkOrderDefinition
     public string Name { get; set; } = string.Empty;
 
     public bool IsActive { get; set; } = true;
+    public bool IsDefault { get; set; }
     public bool IsClosed { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }

@@ -68,6 +68,7 @@ namespace HYS.Controllers
                     TotalStock = totalStock,
                     WarehouseStocks = whStocks,
                     item.IsActive,
+                    item.IsDefault,
                     item.SourceType,
                     item.ExternalReferenceId,
                     item.CreatedAt
@@ -166,6 +167,11 @@ namespace HYS.Controllers
         public async Task<ActionResult<Item>> CreateItem(Item item)
         {
             item.CreatedAt = DateTime.UtcNow;
+            if (item.IsDefault)
+            {
+                var existingDefaults = await _context.Items.Where(existing => existing.IsDefault).ToListAsync();
+                foreach (var existing in existingDefaults) existing.IsDefault = false;
+            }
             _context.Items.Add(item);
             await _context.SaveChangesAsync();
 
@@ -188,6 +194,12 @@ namespace HYS.Controllers
             existing.Category = updatedItem.Category;
             existing.MinimumStockLevel = updatedItem.MinimumStockLevel;
             existing.IsActive = updatedItem.IsActive;
+            existing.IsDefault = existing.IsActive && updatedItem.IsDefault;
+            if (existing.IsDefault)
+            {
+                var existingDefaults = await _context.Items.Where(item => item.IsDefault && item.Id != id).ToListAsync();
+                foreach (var item in existingDefaults) item.IsDefault = false;
+            }
             existing.SourceType = updatedItem.SourceType;
             existing.ExternalReferenceId = updatedItem.ExternalReferenceId;
 

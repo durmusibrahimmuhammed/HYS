@@ -36,7 +36,7 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
             .AsNoTracking()
             .Where(definition => definition.IsActive)
             .OrderBy(definition => definition.Code)
-            .Select(definition => new WorkOrderDefinitionDto(definition.Id, definition.Kind, definition.Code, definition.Name, definition.IsClosed))
+            .Select(definition => new WorkOrderDefinitionDto(definition.Id, definition.Kind, definition.Code, definition.Name, definition.IsClosed, definition.IsDefault))
             .ToListAsync(cancellationToken);
         var assets = await db.FixedAssets
             .AsNoTracking()
@@ -93,6 +93,7 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
         var policy = await db.WorkOrderMaterialIssuePolicies
             .AsNoTracking()
             .FirstOrDefaultAsync(item => item.Id == WorkOrderMaterialIssuePolicy.SingletonId, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var order = new WorkOrder();
         ApplyRequest(order, request);
         order.MaterialIssueTiming = policy?.Timing ?? WorkOrderMaterialIssueTiming.OnSave;
@@ -100,6 +101,45 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
         order.UpdatedAtUtc = order.CreatedAtUtc;
         db.WorkOrders.Add(order);
         await db.SaveChangesAsync(cancellationToken);
+
+        foreach (var line in request.MaterialLines ?? [])
+        {
+            if (line.Quantity <= 0) return BadRequest(new { message = "Malzeme miktarı 0'dan büyük olmalıdır." });
+            if (!await db.Items.AnyAsync(item => item.Id == line.ItemId && item.IsActive, cancellationToken))
+                return BadRequest(new { message = "Etkin bir malzeme seçilmelidir." });
+            if (!await db.Warehouses.AnyAsync(warehouse => warehouse.Id == line.WarehouseId && warehouse.IsActive, cancellationToken))
+                return BadRequest(new { message = "Etkin bir depo seçilmelidir." });
+            db.WorkOrderMaterialLines.Add(new WorkOrderMaterialLine
+            {
+                WorkOrderId = order.Id,
+                ItemId = line.ItemId,
+                WarehouseId = line.WarehouseId,
+                Quantity = line.Quantity,
+                UnitPrice = User.HasClaim("permission", "work-orders.cost.read") ? line.UnitPrice : 0,
+                Description = Clean(line.Description),
+                CreatedAtUtc = DateTime.UtcNow,
+                UpdatedAtUtc = DateTime.UtcNow,
+            });
+        }
+        foreach (var line in request.ServiceLines ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(line.Name)) return BadRequest(new { message = "Hizmet adı zorunludur." });
+            if (line.Quantity <= 0) return BadRequest(new { message = "Hizmet miktarı 0'dan büyük olmalıdır." });
+            if (line.UnitPrice < 0) return BadRequest(new { message = "Hizmet birim fiyatı negatif olamaz." });
+            db.WorkOrderServiceLines.Add(new WorkOrderServiceLine
+            {
+                WorkOrderId = order.Id,
+                Name = line.Name.Trim(),
+                Description = Clean(line.Description),
+                Quantity = line.Quantity,
+                UnitPrice = User.HasClaim("permission", "work-orders.cost.read") ? line.UnitPrice : 0,
+                TotalPrice = line.Quantity * (User.HasClaim("permission", "work-orders.cost.read") ? line.UnitPrice : 0),
+                CreatedAtUtc = DateTime.UtcNow,
+                UpdatedAtUtc = DateTime.UtcNow,
+            });
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         await LoadReferencesAsync(order, cancellationToken);
         return CreatedAtAction(nameof(GetAll), new { id = order.Id }, ToDto(order));
@@ -166,10 +206,16 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
             request.PlannedEndAtUtc < request.PlannedStartAtUtc)
             return "Planlanan bitiş tarihi başlangıç tarihinden önce olamaz.";
 
+        if (request.StatusId <= 0)
+            return "İş emri durumu seçilmelidir.";
+
         var status = await db.WorkOrderDefinitions.FirstOrDefaultAsync(
-            definition => definition.Id == request.StatusId && definition.Kind == "status" && definition.IsActive,
+            definition => definition.Id == request.StatusId && definition.Kind == "status",
             cancellationToken);
-        if (status is null) return "Etkin bir iş emri durumu seçilmelidir.";
+        if (status is null)
+            return $"Seçilen iş emri durumu bulunamadı (Durum ID: {request.StatusId}).";
+        if (!status.IsActive)
+            return $"Seçilen iş emri durumu etkin değil: {status.Name}.";
 
         if (request.AssetId is not null &&
             !await db.FixedAssets.AnyAsync(
@@ -252,7 +298,7 @@ public sealed class WorkOrdersController(AppDbContext db) : ControllerBase
     }
 
     private static WorkOrderDefinitionDto? ToDefinitionDto(WorkOrderDefinition? definition) =>
-        definition is null ? null : new WorkOrderDefinitionDto(definition.Id, definition.Kind, definition.Code, definition.Name, definition.IsClosed);
+        definition is null ? null : new WorkOrderDefinitionDto(definition.Id, definition.Kind, definition.Code, definition.Name, definition.IsClosed, definition.IsDefault);
 
     private static WorkOrderAssetDto ToAssetDto(FixedAsset asset) =>
         new(
@@ -302,9 +348,11 @@ public sealed record SaveWorkOrderRequest(
     int? WaitingReasonId,
     DateTime RequestedAtUtc,
     DateTime? PlannedStartAtUtc,
-    DateTime? PlannedEndAtUtc);
+    DateTime? PlannedEndAtUtc,
+    IReadOnlyList<SaveWorkOrderMaterialLineRequest>? MaterialLines = null,
+    IReadOnlyList<SaveWorkOrderServiceLineRequest>? ServiceLines = null);
 
-public sealed record WorkOrderDefinitionDto(int Id, string Kind, string Code, string Name, bool IsClosed = false);
+public sealed record WorkOrderDefinitionDto(int Id, string Kind, string Code, string Name, bool IsClosed = false, bool IsDefault = false);
 public sealed record WorkOrderAssetDto(
     int Id,
     string Code,

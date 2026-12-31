@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../apiClient';
 import { formatPermissionSources, getDirectOverrideValue } from '../utils/userPermissionDiagnostics.js';
+import { filterPermissionGroups, sortPermissionGroups } from '../utils/permissionGroupUtils.js';
 import ActionButton from '../components/ActionButton';
 import PageFilterView, { PageFilterGroup } from '../components/PageFilterView';
 import PageViewTabs from '../components/PageViewTabs';
@@ -27,6 +28,9 @@ export default function UserAdminPage() {
     const [groupFilter, setGroupFilter] = useState('active');
     const [isFilterView, setIsFilterView] = useState(false);
     const [userPermissionDetail, setUserPermissionDetail] = useState(null);
+    const [rolePermissionSearch, setRolePermissionSearch] = useState('');
+    const [groupPermissionSearch, setGroupPermissionSearch] = useState('');
+    const [userPermissionSearch, setUserPermissionSearch] = useState('');
 
     const load = async () => {
         const [userResponse, roleResponse, permissionResponse, groupResponse] = await Promise.all([
@@ -36,7 +40,7 @@ export default function UserAdminPage() {
         if (!userResponse.ok || !roleResponse.ok || !permissionResponse.ok || !groupResponse.ok) throw new Error('Kullanıcı, rol veya grup bilgileri yüklenemedi.');
         setUsers(results[0]);
         setRoles(results[1]);
-        setPermissionGroups(results[2]);
+        setPermissionGroups(sortPermissionGroups(results[2]));
         setGroups(results[3]);
     };
 
@@ -192,6 +196,25 @@ export default function UserAdminPage() {
 
     const inputStyle = { padding: '9px 10px', border: '1px solid #cbd5e1', borderRadius: 6, font: 'inherit', minWidth: 0 };
     const buttonStyle = { padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: 6, background: '#fff', color: '#334155', cursor: 'pointer', fontWeight: 600 };
+    const filteredRolePermissionGroups = useMemo(
+        () => filterPermissionGroups(permissionGroups, rolePermissionSearch),
+        [permissionGroups, rolePermissionSearch]
+    );
+    const filteredGroupPermissionGroups = useMemo(
+        () => filterPermissionGroups(permissionGroups, groupPermissionSearch),
+        [permissionGroups, groupPermissionSearch]
+    );
+    const filteredUserPermissionDiagnostics = useMemo(() => {
+        const query = userPermissionSearch.trim().toLocaleLowerCase('tr-TR');
+        const diagnostics = userPermissionDetail?.diagnostics || [];
+        if (!query) return diagnostics;
+        const groupByCode = new Map(permissionGroups.flatMap((group) =>
+            group.permissions.map((permission) => [permission.code, group.group])));
+        return diagnostics.filter((diagnostic) =>
+            `${diagnostic.permissionLabel} ${diagnostic.permissionCode} ${groupByCode.get(diagnostic.permissionCode) || ''}`
+                .toLocaleLowerCase('tr-TR')
+                .includes(query));
+    }, [permissionGroups, userPermissionDetail, userPermissionSearch]);
 
     if (isFilterView) {
         return (
@@ -261,11 +284,12 @@ export default function UserAdminPage() {
                         <strong>{userPermissionDetail.displayName || userPermissionDetail.userName} · Bireysel izinler</strong>
                         {userPermissionDetail.isSystemAdmin && <span style={{ color: '#1e40af', fontSize: 12 }}>Admin hesabında doğrudan izin değiştirme korunmuştur.</span>}
                     </div>
+                    <input type="search" aria-label="Bireysel izinlerde ara" placeholder="İzin adı, kodu veya ana modülde ara" value={userPermissionSearch} onChange={(event) => setUserPermissionSearch(event.target.value)} style={{ ...inputStyle, width: '100%', marginBottom: 10 }} />
                     <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse', fontSize: 12 }}>
                         <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
                             {['İzin', 'Doğrudan kullanıcı ayarı', 'Rol/grup kaynakları', 'Etkili sonuç', 'Etkili kaynak'].map((title) => <th key={title} style={{ padding: 9, borderBottom: '1px solid #e2e8f0' }}>{title}</th>)}
                         </tr></thead>
-                        <tbody>{(userPermissionDetail.diagnostics || []).map((diagnostic) => {
+                        <tbody>{filteredUserPermissionDiagnostics.map((diagnostic) => {
                             const directValue = getDirectOverrideValue(userPermissionDetail.overrides, diagnostic.permissionCode);
                             return <tr key={diagnostic.permissionCode} style={{ borderBottom: '1px solid #f1f5f9' }}>
                                 <td style={{ padding: 9 }}><strong>{diagnostic.permissionLabel}</strong><div style={{ color: '#64748b', fontFamily: 'monospace', fontSize: 11 }}>{diagnostic.permissionCode}</div></td>
@@ -281,7 +305,7 @@ export default function UserAdminPage() {
                                 <td style={{ padding: 9 }}><span style={{ display: 'inline-block', padding: '3px 8px', borderRadius: 999, background: diagnostic.effectiveGranted ? '#dcfce7' : '#fee2e2', color: diagnostic.effectiveGranted ? '#166534' : '#991b1b', fontWeight: 700 }}>{diagnostic.effectiveGranted ? 'İzinli' : 'Yok'}</span></td>
                                 <td style={{ padding: 9 }}>{diagnostic.effectiveSource}</td>
                             </tr>;
-                        })}</tbody>
+                        })}{filteredUserPermissionDiagnostics.length === 0 && <tr><td colSpan={5} style={{ padding: 18, textAlign: 'center', color: '#64748b' }}>Aramaya uygun izin bulunamadı.</td></tr>}</tbody>
                     </table>
                 </section>}
             </div> : tab === 'roles' ? <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 300px) minmax(0, 1fr)', gap: 20, marginTop: 20, alignItems: 'start' }}>
@@ -306,7 +330,9 @@ export default function UserAdminPage() {
                         <input type="checkbox" disabled={roleForm.isSystemAdmin} checked={Boolean(roleForm.openAiAssistantOnStartup)} onChange={(event) => setRoleForm({ ...roleForm, openAiAssistantOnStartup: event.target.checked })} />
                         Yapay Zekâ Asistanı oturum açılışında otomatik açılsın
                     </label>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>{permissionGroups.map((group) => <fieldset key={group.group} style={{ minWidth: 0, border: '1px solid #e2e8f0', borderRadius: 7, padding: 10 }}><legend style={{ padding: '0 5px', fontSize: 12, fontWeight: 700, color: '#475569' }}>{group.group}</legend>{group.permissions.map((permission) => <label key={permission.code} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '4px 0', fontSize: 12, color: '#334155' }}><input type="checkbox" disabled={roleForm.isSystemAdmin} checked={roleForm.permissionCodes.includes(permission.code)} onChange={() => togglePermission(permission.code)} />{permission.name}</label>)}</fieldset>)}</div>
+                    <input type="search" aria-label="Rol izinlerinde ara" placeholder="İzin adı, kodu veya ana modülde ara" value={rolePermissionSearch} onChange={(event) => setRolePermissionSearch(event.target.value)} style={{ ...inputStyle, width: '100%', marginBottom: 12 }} />
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>{filteredRolePermissionGroups.map((group) => <fieldset key={group.group} style={{ minWidth: 0, border: '1px solid #e2e8f0', borderRadius: 7, padding: 10 }}><legend style={{ padding: '0 5px', fontSize: 12, fontWeight: 700, color: '#475569' }}>{group.group}</legend>{group.permissions.map((permission) => <label key={permission.code} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '4px 0', fontSize: 12, color: '#334155' }}><input type="checkbox" disabled={roleForm.isSystemAdmin} checked={roleForm.permissionCodes.includes(permission.code)} onChange={() => togglePermission(permission.code)} />{permission.name}</label>)}</fieldset>)}</div>
+                    {filteredRolePermissionGroups.length === 0 && <p role="status" style={{ color: '#64748b', fontSize: 12 }}>Aramaya uygun izin bulunamadı.</p>}
                     <button disabled={busy || roleForm.isSystemAdmin} type="submit" style={{ ...buttonStyle, marginTop: 14, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }}>{roleForm.isSystemAdmin ? 'Değiştirilemeyen Admin rolü' : 'Rol ve açılış ayarını kaydet'}</button>
                 </form>
             </div> : <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 300px) minmax(0, 1fr)', gap: 20, marginTop: 20, alignItems: 'start' }}>
@@ -337,8 +363,9 @@ export default function UserAdminPage() {
                     {groupForm.isEveryone && <div style={{ marginBottom: 12, padding: 10, borderRadius: 7, background: '#eff6ff', color: '#1e40af', fontSize: 12 }}>Tüm mevcut ve yeni kullanıcılar Everyone grubuna otomatik eklenir. Üyelik ve grup adı sabittir; bu ekrandan gruba izin verip kaldırabilirsiniz.</div>}
                     {!groupForm.isEveryone && groupForm.users?.length > 0 && <div style={{ marginBottom: 12, color: '#64748b', fontSize: 12 }}>Üyeler: {groupForm.users.map((user) => user.displayName || user.userName).join(', ')}</div>}
                     <p style={{ margin: '0 0 10px', color: '#64748b', fontSize: 12 }}>Her izin için devral, ver veya engelle seçin. Engelle seçeneği rol/gruptan gelen izni kaldırır.</p>
+                    <input type="search" aria-label="Grup izinlerinde ara" placeholder="İzin adı, kodu veya ana modülde ara" value={groupPermissionSearch} onChange={(event) => setGroupPermissionSearch(event.target.value)} style={{ ...inputStyle, width: '100%', marginBottom: 10 }} />
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
-                        {permissionGroups.map((group) => <fieldset key={group.group} style={{ minWidth: 0, border: '1px solid #e2e8f0', borderRadius: 7, padding: 10 }}>
+                        {filteredGroupPermissionGroups.map((group) => <fieldset key={group.group} style={{ minWidth: 0, border: '1px solid #e2e8f0', borderRadius: 7, padding: 10 }}>
                             <legend style={{ padding: '0 5px', fontSize: 12, fontWeight: 700, color: '#475569' }}>{group.group}</legend>
                             {group.permissions.map((permission) => <label key={permission.code} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 105px', gap: 8, alignItems: 'center', padding: '4px 0', fontSize: 12, color: '#334155' }}>
                                 <span title={permission.code}>{permission.name}</span>
@@ -346,6 +373,7 @@ export default function UserAdminPage() {
                             </label>)}
                         </fieldset>)}
                     </div>
+                    {filteredGroupPermissionGroups.length === 0 && <p role="status" style={{ color: '#64748b', fontSize: 12 }}>Aramaya uygun izin bulunamadı.</p>}
                     <button disabled={busy || !groupForm.name.trim()} type="submit" style={{ ...buttonStyle, marginTop: 14, background: '#2563eb', color: '#fff', borderColor: '#2563eb' }}>{busy ? 'Kaydediliyor…' : 'Grup izinlerini kaydet'}</button>
                 </form>
             </div>}

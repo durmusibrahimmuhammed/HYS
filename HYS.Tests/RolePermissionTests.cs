@@ -146,6 +146,11 @@ public sealed class RolePermissionTests
             (Path: "/api/work-orders/material-issue-policy", Method: HttpMethods.Put, Permission: "work-orders.material-issue-policy.manage"),
             (Path: "/api/work-orders/1/personnel/2", Method: HttpMethods.Delete, Permission: "work-orders.update"),
             (Path: "/api/personnel", Method: HttpMethods.Get, Permission: "personnel.read"),
+            (Path: "/api/entity-attachments/items/12", Method: HttpMethods.Get, Permission: "items.read"),
+            (Path: "/api/entity-attachments/warehouses/12", Method: HttpMethods.Post, Permission: "warehouses.update"),
+            (Path: "/api/entity-attachments/currents/12/14/default", Method: HttpMethods.Put, Permission: "currents.update"),
+            (Path: "/api/entity-attachments/assets/12/14/content", Method: HttpMethods.Get, Permission: "fixed-assets.read"),
+            (Path: "/api/entity-attachments/personnel/12/14", Method: HttpMethods.Delete, Permission: "personnel.delete"),
         };
 
         foreach (var route in routes)
@@ -594,6 +599,104 @@ public sealed class RolePermissionTests
             reloaded.Permissions.Select(permission => permission.PermissionCode).ToArray());
         Assert.IsTrue(reloaded.IsActive);
         Assert.IsTrue(reloaded.OpenAiAssistantOnStartup);
+    }
+
+    [TestMethod]
+    public async Task AdminAlwaysHasEveryPermissionAndCannotBeChanged()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        int adminRoleId;
+        await using (var db = new AppDbContext(options))
+        {
+            await CreateMinimalRoleSchemaAsync(db);
+            await AuthorizationDefaults.EnsureAsync(db);
+
+            var adminRole = await db.AppRoles.Include(role => role.Permissions)
+                .SingleAsync(role => role.Name == PermissionCatalog.SystemAdministratorRoleName);
+            adminRoleId = adminRole.Id;
+            CollectionAssert.AreEquivalent(
+                PermissionCatalog.Codes,
+                adminRole.Permissions.Select(permission => permission.PermissionCode).ToArray());
+            CollectionAssert.Contains(PermissionCatalog.Codes, "personnel.menu");
+
+            var controller = new AdminController(db);
+            var edit = await controller.UpdateRole(
+                adminRoleId,
+                new RoleRequest("Admin", [], false, false),
+                CancellationToken.None);
+            Assert.IsInstanceOfType(edit, typeof(Microsoft.AspNetCore.Mvc.ConflictObjectResult));
+
+            var defaultRole = await db.AppRoles.SingleAsync(role => role.Name == PermissionCatalog.DefaultRoleName);
+            var adminUser = new AppUser
+            {
+                UserName = "admin",
+                DisplayName = "Admin",
+                PasswordHash = "test",
+                IsActive = true,
+                RoleId = defaultRole.Id,
+            };
+            db.AppUsers.Add(adminUser);
+            await db.SaveChangesAsync();
+            db.AppUserRoles.Add(new AppUserRole { UserId = adminUser.Id, RoleId = adminRoleId });
+            await db.SaveChangesAsync();
+
+            var permissionEdit = await controller.SetUserPermission(
+                adminUser.Id,
+                "personnel.menu",
+                new UserPermissionOverrideRequest(false),
+                CancellationToken.None);
+            Assert.IsInstanceOfType(permissionEdit, typeof(Microsoft.AspNetCore.Mvc.ConflictObjectResult));
+
+            var permissionInherit = await controller.InheritUserPermission(
+                adminUser.Id,
+                "personnel.menu",
+                CancellationToken.None);
+            Assert.IsInstanceOfType(permissionInherit, typeof(Microsoft.AspNetCore.Mvc.ConflictObjectResult));
+
+            var userEdit = await controller.UpdateUser(
+                adminUser.Id,
+                new UserRequest("admin", "Admin", null, defaultRole.Id, true, [defaultRole.Id]),
+                CancellationToken.None);
+            Assert.IsInstanceOfType(userEdit, typeof(Microsoft.AspNetCore.Mvc.ConflictObjectResult));
+
+            var userDeactivation = await controller.SetUserStatus(
+                adminUser.Id,
+                new StatusRequest(false),
+                CancellationToken.None);
+            Assert.IsInstanceOfType(userDeactivation, typeof(Microsoft.AspNetCore.Mvc.ConflictObjectResult));
+
+            var deactivation = await controller.SetRoleStatus(
+                adminRoleId,
+                new StatusRequest(false),
+                CancellationToken.None);
+            Assert.IsInstanceOfType(deactivation, typeof(Microsoft.AspNetCore.Mvc.ConflictObjectResult));
+
+            var deletion = await controller.DeleteRole(adminRoleId, CancellationToken.None);
+            Assert.IsInstanceOfType(deletion, typeof(Microsoft.AspNetCore.Mvc.ConflictObjectResult));
+
+            db.AppRolePermissions.RemoveRange(adminRole.Permissions);
+            await db.SaveChangesAsync();
+        }
+
+        await using (var restartedDb = new AppDbContext(options))
+        {
+            await AuthorizationDefaults.EnsureAsync(restartedDb);
+            var adminRole = await restartedDb.AppRoles.Include(role => role.Permissions)
+                .SingleAsync(role => role.Name == PermissionCatalog.SystemAdministratorRoleName);
+            CollectionAssert.AreEquivalent(
+                PermissionCatalog.Codes,
+                adminRole.Permissions.Select(permission => permission.PermissionCode).ToArray());
+
+            var effectivePermissions = EffectivePermissionResolver.Resolve(
+                [adminRole],
+                [new AppUserPermissionOverride { PermissionCode = "personnel.menu", IsGranted = false }]);
+            CollectionAssert.AreEquivalent(PermissionCatalog.Codes, effectivePermissions);
+        }
     }
 
     private static async Task CreateMinimalRoleSchemaAsync(AppDbContext db)

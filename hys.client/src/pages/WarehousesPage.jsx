@@ -13,6 +13,7 @@ import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from '../components/ActionButton';
 import PageFilterView from '../components/PageFilterView';
 import PageViewTabs from '../components/PageViewTabs';
+import EntityAttachments from '../components/EntityAttachments';
 
 const API_URL = 'https://localhost:7027/api/warehouses';
 
@@ -41,6 +42,7 @@ const emptyForm = {
     sourceType: 1,
     externalReferenceId: '',
     isActive: true,
+    isDefault: false,
 };
 
 const eventToCombo = (e) => {
@@ -208,6 +210,7 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
             sourceType: warehouse.sourceType || 1,
             externalReferenceId: warehouse.externalReferenceId || '',
             isActive: warehouse.isActive ?? true,
+            isDefault: warehouse.isDefault ?? false,
         });
         setIsModalOpen(true);
     };
@@ -358,6 +361,7 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
             name: formData.name.trim(),
             location: formData.location.trim() || null,
             isActive: formData.isActive,
+            isDefault: formData.isActive && formData.isDefault,
             sourceType: Number(formData.sourceType),
             externalReferenceId: formData.externalReferenceId.trim() || null,
         };
@@ -467,6 +471,7 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
                     <div className="hys-table-actions" role="toolbar" aria-label="Depo tablosu işlemleri">
                         <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('warehouses.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
                         <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedWarehouse)} disabled={!selectedWarehouse || !hasPermission('warehouses.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                        <EntityAttachments entityType="warehouses" entityId={selectedWarehouse?.id} permissionModule="warehouses" />
                         <span className="hys-table-actions__hint">
                             Kısayollar: {shortcutMap.NEW_RECORD} (Yeni) · {shortcutMap.EDIT_RECORD} / Çift Tık / Sağ Tık (Düzenle) · {shortcutMap.SAVE_RECORD} (Kaydet) · {shortcutMap.CLOSE_MODAL} (Kapat)
                         </span>
@@ -635,9 +640,15 @@ function WarehousesPage({ shortcutMap, isShortcutModalOpen }) {
                                 <input type="text" value={formData.externalReferenceId} onChange={(e) => setFormData({ ...formData, externalReferenceId: e.target.value })} style={inputStyle} />
                             </div>
                             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', cursor: 'pointer', marginTop: '4px' }}>
-                                <input type="checkbox" checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })} />
+                                <input type="checkbox" checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked, isDefault: e.target.checked ? formData.isDefault : false })} />
                                 Aktif
                             </label>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', cursor: formData.isActive ? 'pointer' : 'not-allowed', marginTop: '4px' }}>
+                                <input type="checkbox" checked={formData.isActive && formData.isDefault} disabled={!formData.isActive} onChange={(e) => setFormData({ ...formData, isDefault: e.target.checked })} />
+                                Varsayılan Depo
+                            </label>
+
+                            {editingId !== null && <EntityAttachments entityType="warehouses" entityId={editingId} permissionModule="warehouses" embedded />}
 
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                                 <ActionButton action="cancel" variant="secondary" onClick={() => setIsModalOpen(false)}>

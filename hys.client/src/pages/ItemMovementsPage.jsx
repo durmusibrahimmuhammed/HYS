@@ -202,10 +202,14 @@ function ItemMovementsPage({ shortcutMap, isShortcutModalOpen, initialEditMoveme
         setEditingId(null);
         setEditingDocNo(null);
         setEditingTransferItemId(null);
+        const defaultWarehouse = activeWarehousesRef.current.find((warehouse) => warehouse.isDefault && warehouse.isActive);
+        const defaultItem = activeItemsRef.current.find((item) => item.isDefault && item.isActive);
+        const firstWarehouse = defaultWarehouse || activeWarehousesRef.current[0];
+        const secondWarehouse = activeWarehousesRef.current.find((warehouse) => warehouse.id !== firstWarehouse?.id) || firstWarehouse;
         setFormData({
             documentNo: '', movementDate: todayStr(), movementType: 1,
-            operationType: 'stock-in', fromWarehouseId: activeWarehousesRef.current[0].id, toWarehouseId: activeWarehousesRef.current[1].id,
-            warehouseId: activeWarehousesRef.current[0].id, itemId: activeItemsRef.current[0].id,
+            operationType: 'stock-in', fromWarehouseId: firstWarehouse?.id || '', toWarehouseId: secondWarehouse?.id || '',
+            warehouseId: firstWarehouse?.id || '', itemId: defaultItem?.id || activeItemsRef.current[0].id,
             quantity: '', unitPrice: 0, description: '', sourceType: 1, externalReferenceId: '',
         });
         setMovementLines([emptyMovementLine(activeItemsRef.current[0]?.id || '')]);

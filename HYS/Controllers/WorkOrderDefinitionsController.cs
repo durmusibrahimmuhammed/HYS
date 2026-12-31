@@ -45,6 +45,13 @@ public sealed class WorkOrderDefinitionsController(AppDbContext db) : Controller
                 definition => definition.Kind == normalizedKind && definition.Code == code,
                 cancellationToken))
             return Conflict("Bu tanım kodu bu listede zaten kullanılıyor.");
+        if (request.IsDefault)
+        {
+            var otherDefaults = await db.WorkOrderDefinitions
+                .Where(item => item.Kind == normalizedKind && item.IsDefault)
+                .ToListAsync(cancellationToken);
+            foreach (var item in otherDefaults) item.IsDefault = false;
+        }
 
         var definition = new WorkOrderDefinition
         {
@@ -52,6 +59,7 @@ public sealed class WorkOrderDefinitionsController(AppDbContext db) : Controller
             Code = code!,
             Name = name!,
             IsActive = request.IsActive,
+            IsDefault = request.IsDefault,
             IsClosed = normalizedKind == "status" && request.IsClosed,
             CreatedAtUtc = DateTime.UtcNow,
         };
@@ -86,7 +94,16 @@ public sealed class WorkOrderDefinitionsController(AppDbContext db) : Controller
         definition.Code = code!;
         definition.Name = name!;
         definition.IsActive = request.IsActive;
+        if (!definition.IsActive) request = request with { IsDefault = false };
+        definition.IsDefault = request.IsDefault;
         definition.IsClosed = normalizedKind == "status" && request.IsClosed;
+        if (request.IsDefault)
+        {
+            var otherDefaults = await db.WorkOrderDefinitions
+                .Where(item => item.Kind == normalizedKind && item.IsDefault && item.Id != id)
+                .ToListAsync(cancellationToken);
+            foreach (var item in otherDefaults) item.IsDefault = false;
+        }
         await db.SaveChangesAsync(cancellationToken);
 
         return Ok(definition);
@@ -110,4 +127,4 @@ public sealed class WorkOrderDefinitionsController(AppDbContext db) : Controller
     }
 }
 
-public sealed record SaveWorkOrderDefinitionRequest(string? Code, string? Name, bool IsActive, bool IsClosed = false);
+public sealed record SaveWorkOrderDefinitionRequest(string? Code, string? Name, bool IsActive, bool IsDefault = false, bool IsClosed = false);

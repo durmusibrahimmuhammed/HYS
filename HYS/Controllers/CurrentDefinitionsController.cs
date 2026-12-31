@@ -43,7 +43,15 @@ public sealed class CurrentDefinitionsController(AppDbContext db) : ControllerBa
             Code = code!,
             Name = name!,
             IsActive = request.IsActive,
+            IsDefault = request.IsDefault,
         };
+        if (request.IsDefault)
+        {
+            var existingDefaults = await db.CurrentDefinitions
+                .Where(item => item.Kind == kind && item.IsDefault)
+                .ToListAsync(cancellationToken);
+            foreach (var existing in existingDefaults) existing.IsDefault = false;
+        }
         db.CurrentDefinitions.Add(definition);
         await db.SaveChangesAsync(cancellationToken);
         return CreatedAtAction(nameof(GetAll), new { id = definition.Id }, definition);
@@ -69,6 +77,14 @@ public sealed class CurrentDefinitionsController(AppDbContext db) : ControllerBa
         definition.Code = code!;
         definition.Name = name!;
         definition.IsActive = request.IsActive;
+        definition.IsDefault = request.IsActive && request.IsDefault;
+        if (definition.IsDefault)
+        {
+            var existingDefaults = await db.CurrentDefinitions
+                .Where(item => item.Kind == kind && item.IsDefault && item.Id != id)
+                .ToListAsync(cancellationToken);
+            foreach (var existing in existingDefaults) existing.IsDefault = false;
+        }
         await db.SaveChangesAsync(cancellationToken);
         return Ok(definition);
     }
@@ -89,4 +105,4 @@ public sealed class CurrentDefinitionsController(AppDbContext db) : ControllerBa
     }
 }
 
-public sealed record SaveCurrentDefinitionRequest(string? Kind, string? Code, string? Name, bool IsActive);
+public sealed record SaveCurrentDefinitionRequest(string? Kind, string? Code, string? Name, bool IsActive, bool IsDefault = false);

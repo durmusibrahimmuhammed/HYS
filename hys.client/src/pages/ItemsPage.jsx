@@ -13,6 +13,7 @@ import useTableGrouping from '../hooks/useTableGrouping';
 import ActionButton from '../components/ActionButton';
 import PageFilterView from '../components/PageFilterView';
 import PageViewTabs from '../components/PageViewTabs';
+import EntityAttachments from '../components/EntityAttachments';
 const API_URL = 'https://localhost:7027/api/items';
 const MATERIAL_UNITS_URL = 'https://localhost:7027/api/material-units';
 const MOVEMENTS_BY_ITEM_URL = 'https://localhost:7027/api/itemmovements/by-item';
@@ -44,6 +45,7 @@ const emptyForm = {
     sourceType: 1,
     externalReferenceId: '',
     isActive: true,
+    isDefault: false,
 };
 
 const eventToCombo = (e) => {
@@ -250,6 +252,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
             sourceType: item.sourceType || 1,
             externalReferenceId: item.externalReferenceId || '',
             isActive: item.isActive ?? true,
+            isDefault: item.isDefault ?? false,
         });
         setRecipeLines([]);
         setRecipeLoaded(false);
@@ -570,6 +573,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
             category: formData.category,
             minimumStockLevel: Number(formData.minimumStockLevel) || 0,
             isActive: formData.isActive,
+            isDefault: formData.isActive && formData.isDefault,
             sourceType: Number(formData.sourceType),
             externalReferenceId: formData.externalReferenceId.trim() || null,
         };
@@ -765,6 +769,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                     <div className="hys-table-actions" role="toolbar" aria-label="Malzeme tablosu işlemleri">
                         <ActionButton action="add" onClick={openAddModal} disabled={!hasPermission('items.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
                         <ActionButton action="edit" variant="edit" onClick={() => openEditModal(selectedItem)} disabled={!selectedItem || !hasPermission('items.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                        <EntityAttachments entityType="items" entityId={selectedItem?.id} permissionModule="items" />
                         <ListToolbarCount>
                             Filtrelenen: <strong>{totalCount}</strong> / Toplam: <strong>{items.length}</strong>
                             {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
@@ -1125,9 +1130,15 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                             </div>
 
                             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', cursor: 'pointer', marginTop: '4px' }}>
-                                <input type="checkbox" checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })} />
+                                <input type="checkbox" checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked, isDefault: e.target.checked ? formData.isDefault : false })} />
                                 Malzeme Aktif
                             </label>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', cursor: formData.isActive ? 'pointer' : 'not-allowed', marginTop: '4px' }}>
+                                <input type="checkbox" checked={formData.isActive && formData.isDefault} disabled={!formData.isActive} onChange={(e) => setFormData({ ...formData, isDefault: e.target.checked })} />
+                                Varsayılan Malzeme
+                            </label>
+
+                            {editingId !== null && <EntityAttachments entityType="items" entityId={editingId} permissionModule="items" embedded />}
 
                             {/mamül|mamul/iu.test(formData.category) && (
                                 <section style={{ marginTop: '4px', padding: '12px', border: '1px solid #e2e8f0', borderRadius: '8px', background: '#f8fafc' }}>

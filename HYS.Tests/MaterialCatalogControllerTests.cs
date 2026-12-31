@@ -137,6 +137,7 @@ public sealed class MaterialCatalogControllerTests
                 Category TEXT NOT NULL,
                 MinimumStockLevel TEXT NOT NULL,
                 IsActive INTEGER NOT NULL,
+                IsDefault INTEGER NOT NULL,
                 SourceType INTEGER NOT NULL,
                 ExternalReferenceId TEXT NULL,
                 CreatedAt TEXT NOT NULL

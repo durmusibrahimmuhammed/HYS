@@ -168,6 +168,7 @@ public sealed class WorkOrderMaterialIssueServiceTests
                 Code TEXT NOT NULL,
                 Name TEXT NOT NULL,
                 IsActive INTEGER NOT NULL,
+                IsDefault INTEGER NOT NULL DEFAULT 0,
                 IsClosed INTEGER NOT NULL,
                 CreatedAtUtc TEXT NOT NULL
             );
@@ -196,6 +197,7 @@ public sealed class WorkOrderMaterialIssueServiceTests
                 Category TEXT NOT NULL,
                 MinimumStockLevel NUMERIC NOT NULL,
                 IsActive INTEGER NOT NULL,
+                IsDefault INTEGER NOT NULL DEFAULT 0,
                 SourceType INTEGER NOT NULL,
                 ExternalReferenceId TEXT NULL,
                 CreatedAt TEXT NOT NULL
@@ -206,6 +208,7 @@ public sealed class WorkOrderMaterialIssueServiceTests
                 Name TEXT NOT NULL,
                 Location TEXT NULL,
                 IsActive INTEGER NOT NULL,
+                IsDefault INTEGER NOT NULL DEFAULT 0,
                 SourceType INTEGER NOT NULL,
                 ExternalReferenceId TEXT NULL,
                 CreatedAt TEXT NOT NULL

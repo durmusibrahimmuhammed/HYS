@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch, localizeApiMessage } from '../apiClient';
 import ColumnGroupingBar from '../components/ColumnGroupingBar';
 import ColumnVisibilityMenu from '../components/ColumnVisibilityMenu';
@@ -15,6 +15,7 @@ import ActionButton from '../components/ActionButton';
 import PageFilterView, { PageFilterGroup } from '../components/PageFilterView';
 import PageViewTabs from '../components/PageViewTabs';
 import { filterWorkOrders } from '../utils/workOrderFilters';
+import { fetchWorkOrderData } from '../utils/workOrderData';
 
 const API_URL = 'https://localhost:7027/api/work-orders';
 const ITEMS_API_URL = 'https://localhost:7027/api/items';
@@ -80,6 +81,7 @@ const emptyForm = {
 };
 const emptyMaterialForm = { itemId: '', warehouseId: '', quantity: '', unitPrice: '0', description: '' };
 const emptyPersonnelForm = { personnelId: '', hoursWorked: '', description: '' };
+const emptyServiceForm = { name: '', quantity: '1', unitPrice: '0', description: '' };
 
 function formatDate(value) {
     if (!value) return '-';
@@ -113,21 +115,6 @@ async function getErrorMessage(response, fallback) {
     }
 }
 
-async function fetchWorkOrderData() {
-    const [ordersResponse, lookupsResponse, policyResponse] = await Promise.all([
-        apiFetch(API_URL),
-        apiFetch(`${API_URL}/lookups`),
-        apiFetch(`${API_URL}/material-issue-policy`),
-    ]);
-    if (!ordersResponse.ok) throw new Error(await getErrorMessage(ordersResponse, 'İş emirleri yüklenemedi.'));
-    if (!lookupsResponse.ok) throw new Error(await getErrorMessage(lookupsResponse, 'İş emri seçim listeleri yüklenemedi.'));
-    if (!policyResponse.ok) throw new Error(await getErrorMessage(policyResponse, 'Stok düşüm ayarı yüklenemedi.'));
-    const [orders, lookups, materialIssuePolicy] = await Promise.all([
-        ordersResponse.json(), lookupsResponse.json(), policyResponse.json(),
-    ]);
-    return { orders, lookups, materialIssuePolicy };
-}
-
 function WorkOrdersPage() {
     const [orders, setOrders] = useState([]);
     const [lookups, setLookups] = useState({ definitions: [], assets: [] });
@@ -142,18 +129,25 @@ function WorkOrdersPage() {
     const [isFilterView, setIsFilterView] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
-    const [materialIssuePolicy, setMaterialIssuePolicy] = useState('on-save');
+    const [materialIssuePolicy, setMaterialIssuePolicy] = useState('');
+    const [policyError, setPolicyError] = useState('');
+    const [policyLoaded, setPolicyLoaded] = useState(false);
     const [isDetailsOpen, setIsDetailsOpen] = useState(false);
     const [detailTab, setDetailTab] = useState('materials');
     const [detailError, setDetailError] = useState('');
     const [detailLoading, setDetailLoading] = useState(false);
     const [orderMaterials, setOrderMaterials] = useState([]);
     const [orderPersonnel, setOrderPersonnel] = useState([]);
+    const [orderServices, setOrderServices] = useState([]);
     const [detailLookups, setDetailLookups] = useState({ items: [], warehouses: [], personnel: [] });
     const [materialForm, setMaterialForm] = useState(emptyMaterialForm);
     const [editingMaterialId, setEditingMaterialId] = useState(null);
     const [personnelForm, setPersonnelForm] = useState(emptyPersonnelForm);
     const [editingPersonnelId, setEditingPersonnelId] = useState(null);
+    const [serviceForm, setServiceForm] = useState(emptyServiceForm);
+    const [editingServiceId, setEditingServiceId] = useState(null);
+    const [draftMaterials, setDraftMaterials] = useState([]);
+    const [draftServices, setDraftServices] = useState([]);
     const [columnWidths, setColumnWidths] = useTablePreferences('work-orders', DEFAULT_WIDTHS);
     const columnLayout = useColumnLayout('work-orders', COLUMN_KEYS);
     const grouping = useTableGrouping('work-orders', COLUMN_KEYS);
@@ -162,20 +156,31 @@ function WorkOrdersPage() {
     const canViewCosts = hasPermission('work-orders.cost.read');
     const canManageMaterials = hasPermission('work-orders.material-issue');
     const canManageIssuePolicy = hasPermission('work-orders.material-issue-policy.manage');
-    const statuses = lookups.definitions.filter((definition) => definition.kind === 'status');
+    const statuses = lookups.definitions
+        .filter((definition) => definition.kind === 'status' && definition.isActive !== false)
+        .sort((left, right) => {
+            if (Boolean(left.isDefault) !== Boolean(right.isDefault)) return left.isDefault ? -1 : 1;
+            return String(left.name).localeCompare(String(right.name), 'tr');
+        });
     const selectedOrder = orders.find((order) => order.id === selectedId);
     const selectedAsset = lookups.assets.find((asset) => String(asset.id) === formData.assetId);
+
+    const applyLoadedData = useCallback((result) => {
+        setOrders(result.orders);
+        setLookups(result.lookups);
+        if (canManageIssuePolicy) {
+            setPolicyError(result.policyError);
+            setPolicyLoaded(Boolean(result.materialIssuePolicy));
+            if (result.materialIssuePolicy) setMaterialIssuePolicy(result.materialIssuePolicy.timing);
+        }
+    }, [canManageIssuePolicy]);
 
     useEffect(() => {
         let cancelled = false;
         const load = async () => {
             try {
-                const result = await fetchWorkOrderData();
-                if (!cancelled) {
-                    setOrders(result.orders);
-                    setLookups(result.lookups);
-                    setMaterialIssuePolicy(result.materialIssuePolicy.timing);
-                }
+                const result = await fetchWorkOrderData(apiFetch, API_URL, getErrorMessage, canManageIssuePolicy);
+                if (!cancelled) applyLoadedData(result);
             } catch (loadError) {
                 if (!cancelled) setError(`İş emirleri yüklenemedi: ${loadError.message}`);
             } finally {
@@ -184,16 +189,14 @@ function WorkOrdersPage() {
         };
         load();
         return () => { cancelled = true; };
-    }, []);
+    }, [applyLoadedData, canManageIssuePolicy]);
 
     const refresh = async () => {
         setLoading(true);
         setError('');
         try {
-            const result = await fetchWorkOrderData();
-            setOrders(result.orders);
-            setLookups(result.lookups);
-            setMaterialIssuePolicy(result.materialIssuePolicy.timing);
+            const result = await fetchWorkOrderData(apiFetch, API_URL, getErrorMessage, canManageIssuePolicy);
+            applyLoadedData(result);
         } catch (loadError) {
             setError(`İş emirleri yüklenemedi: ${loadError.message}`);
         } finally {
@@ -249,18 +252,44 @@ function WorkOrdersPage() {
         window.addEventListener('mouseup', handleUp);
     };
 
-    const openNew = () => {
+    const openNew = async () => {
         if (!canCreate) return;
         setError('');
         setEditingId(null);
-        setFormData({ ...emptyForm, requestedAtUtc: todayDateInput() });
+        setDraftMaterials([]);
+        setDraftServices([]);
+        setMaterialForm(emptyMaterialForm);
+        setServiceForm(emptyServiceForm);
+        setFormData({
+            ...emptyForm,
+            statusId: (() => {
+                const defaultStatus = statuses.find((status) => status.isActive && status.isDefault);
+                const activeStatus = statuses.find((status) => status.isActive);
+                return String((defaultStatus || activeStatus)?.id || '');
+            })(),
+            requestedAtUtc: todayDateInput(),
+        });
         setIsModalOpen(true);
+        try {
+            const [itemsResponse, warehousesResponse] = await Promise.all([
+                apiFetch(ITEMS_API_URL),
+                apiFetch(WAREHOUSES_API_URL),
+            ]);
+            if (itemsResponse.ok && warehousesResponse.ok) {
+                const [items, warehouses] = await Promise.all([itemsResponse.json(), warehousesResponse.json()]);
+                setDetailLookups((current) => ({ ...current, items, warehouses }));
+            }
+        } catch {
+            setError('Malzeme ve depo seçim listeleri yüklenemedi.');
+        }
     };
 
     const openEdit = (order) => {
         if (!order || !canUpdate) return;
         setError('');
         setEditingId(order.id);
+        setDraftMaterials([]);
+        setDraftServices([]);
         setFormData({
             title: order.title || '',
             description: order.description || '',
@@ -296,6 +325,21 @@ function WorkOrdersPage() {
             requestedAtUtc: dateToUtc(formData.requestedAtUtc),
             plannedStartAtUtc: dateToUtc(formData.plannedStartAtUtc),
             plannedEndAtUtc: dateToUtc(formData.plannedEndAtUtc),
+            ...(isEdit ? {} : {
+                materialLines: draftMaterials.map((line) => ({
+                    itemId: Number(line.itemId),
+                    warehouseId: Number(line.warehouseId),
+                    quantity: Number(line.quantity),
+                    unitPrice: canViewCosts ? Number(line.unitPrice || 0) : 0,
+                    description: line.description || null,
+                })),
+                serviceLines: draftServices.map((line) => ({
+                    name: line.name.trim(),
+                    quantity: Number(line.quantity),
+                    unitPrice: canViewCosts ? Number(line.unitPrice || 0) : 0,
+                    description: line.description || null,
+                })),
+            }),
         };
         try {
             const response = await apiFetch(isEdit ? `${API_URL}/${editingId}` : API_URL, {
@@ -320,6 +364,24 @@ function WorkOrdersPage() {
     };
 
     const updateForm = (field, value) => setFormData((current) => ({ ...current, [field]: value }));
+    const addDraftMaterial = () => {
+        if (!materialForm.itemId || !materialForm.warehouseId || Number(materialForm.quantity) <= 0) {
+            setError('Malzeme, depo ve pozitif miktar seçilmelidir.');
+            return;
+        }
+        setDraftMaterials((current) => [...current, { ...materialForm }]);
+        setMaterialForm(emptyMaterialForm);
+        setError('');
+    };
+    const addDraftService = () => {
+        if (!serviceForm.name.trim() || Number(serviceForm.quantity) <= 0) {
+            setError('Hizmet adı ve pozitif miktar girilmelidir.');
+            return;
+        }
+        setDraftServices((current) => [...current, { ...serviceForm }]);
+        setServiceForm(emptyServiceForm);
+        setError('');
+    };
     const groups = [
         { key: 'assetName', label: 'Varlık' },
         { key: 'statusName', label: 'Durum' },
@@ -352,7 +414,7 @@ function WorkOrdersPage() {
                 setOrderMaterials(await linesResponse.json());
                 const [items, warehouses] = await Promise.all([itemsResponse.json(), warehousesResponse.json()]);
                 setDetailLookups((current) => ({ ...current, items, warehouses }));
-            } else {
+            } else if (tab === 'personnel') {
                 const [linesResponse, personnelResponse] = await Promise.all([
                     apiFetch(`${API_URL}/${orderId}/personnel`),
                     apiFetch(`${PERSONNEL_API_URL}`),
@@ -362,6 +424,10 @@ function WorkOrdersPage() {
                 const [lines, personnel] = await Promise.all([linesResponse.json(), personnelResponse.json()]);
                 setOrderPersonnel(lines);
                 setDetailLookups((current) => ({ ...current, personnel }));
+            } else {
+                const response = await apiFetch(`${API_URL}/${orderId}/services`);
+                if (!response.ok) throw new Error(await getErrorMessage(response, 'İş emri hizmetleri yüklenemedi.'));
+                setOrderServices(await response.json());
             }
         } catch (loadError) {
             setDetailError(loadError.message);
@@ -375,8 +441,10 @@ function WorkOrdersPage() {
         setDetailTab('materials');
         setMaterialForm(emptyMaterialForm);
         setPersonnelForm(emptyPersonnelForm);
+        setServiceForm(emptyServiceForm);
         setEditingMaterialId(null);
         setEditingPersonnelId(null);
+        setEditingServiceId(null);
         setIsDetailsOpen(true);
         await loadOrderDetails(order.id, 'materials');
     };
@@ -384,8 +452,10 @@ function WorkOrdersPage() {
         setDetailTab(tab);
         setMaterialForm(emptyMaterialForm);
         setPersonnelForm(emptyPersonnelForm);
+        setServiceForm(emptyServiceForm);
         setEditingMaterialId(null);
         setEditingPersonnelId(null);
+        setEditingServiceId(null);
         if (selectedOrder) await loadOrderDetails(selectedOrder.id, tab);
     };
     const saveMaterialLine = async (event) => {
@@ -458,6 +528,42 @@ function WorkOrdersPage() {
             setDetailError(deleteError.message);
         }
     };
+    const saveServiceLine = async (event) => {
+        event.preventDefault();
+        if (!selectedOrder || !canUpdate) return;
+        const payload = {
+            name: serviceForm.name.trim(),
+            quantity: Number(serviceForm.quantity),
+            unitPrice: canViewCosts ? Number(serviceForm.unitPrice || 0) : 0,
+            description: serviceForm.description || null,
+        };
+        try {
+            const response = await apiFetch(
+                `${API_URL}/${selectedOrder.id}/services${editingServiceId ? `/${editingServiceId}` : ''}`,
+                {
+                    method: editingServiceId ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                }
+            );
+            if (!response.ok) throw new Error(await getErrorMessage(response, 'İş emri hizmeti kaydedilemedi.'));
+            setServiceForm(emptyServiceForm);
+            setEditingServiceId(null);
+            await loadOrderDetails(selectedOrder.id, 'services');
+        } catch (saveError) {
+            setDetailError(saveError.message);
+        }
+    };
+    const deleteServiceLine = async (lineId) => {
+        if (!selectedOrder || !canUpdate) return;
+        try {
+            const response = await apiFetch(`${API_URL}/${selectedOrder.id}/services/${lineId}`, { method: 'DELETE' });
+            if (!response.ok) throw new Error(await getErrorMessage(response, 'İş emri hizmeti kaldırılamadı.'));
+            await loadOrderDetails(selectedOrder.id, 'services');
+        } catch (deleteError) {
+            setDetailError(deleteError.message);
+        }
+    };
     const changeMaterialIssuePolicy = async (timing) => {
         try {
             const response = await apiFetch(`${API_URL}/material-issue-policy`, {
@@ -468,9 +574,11 @@ function WorkOrdersPage() {
             if (!response.ok) throw new Error(await getErrorMessage(response, 'Stok düşüm ayarı kaydedilemedi.'));
             const saved = await response.json();
             setMaterialIssuePolicy(saved.timing);
+            setPolicyError('');
+            setPolicyLoaded(true);
             setError('');
         } catch (policyError) {
-            setError(policyError.message);
+            setPolicyError(policyError.message);
         }
     };
 
@@ -551,7 +659,7 @@ function WorkOrdersPage() {
             </div>
 
             {error && <div role="alert" style={{ padding: '12px', marginBottom: '16px' }}>{error}</div>}
-            {!hasStatusDefinitions && !loading && (
+            {!error && !hasStatusDefinitions && !loading && (
                 <div role="status" style={{ padding: '12px', marginBottom: '16px', backgroundColor: '#fef3c7', color: '#92400e' }}>
                     İş emri oluşturmadan önce Bakım Yönetimi &gt; Tanımlar &gt; İş Emri Durumları listesini tanımlayın.
                 </div>
@@ -567,16 +675,29 @@ function WorkOrdersPage() {
                             disabled={!selectedOrder}
                             onClick={() => openDetails(selectedOrder)}
                         >
-                            Kullanılan Malzemeler / Çalışan Personel
+                            Malzemeler / Hizmetler / Personel
                         </ActionButton>
                         {canManageIssuePolicy && (
-                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
-                                Yeni iş emirlerinde stok düşümü
-                                <select value={materialIssuePolicy} onChange={(event) => changeMaterialIssuePolicy(event.target.value)} style={fieldStyle}>
-                                    <option value="on-save">Malzeme kaydedilince</option>
-                                    <option value="on-close">İş emri kapatılınca</option>
-                                </select>
-                            </label>
+                            <>
+                                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+                                    Yeni iş emirlerinde stok düşümü
+                                    <select
+                                        value={materialIssuePolicy}
+                                        disabled={!policyLoaded}
+                                        onChange={(event) => changeMaterialIssuePolicy(event.target.value)}
+                                        style={fieldStyle}
+                                    >
+                                        {!policyLoaded && <option value="">Ayar yüklenemedi</option>}
+                                        <option value="on-save">Malzeme kaydedilince</option>
+                                        <option value="on-close">İş emri kapatılınca</option>
+                                    </select>
+                                </label>
+                                {policyError && (
+                                    <span role="status" style={{ color: '#92400e', fontSize: '12px' }}>
+                                        Stok düşüm ayarı: {policyError}
+                                    </span>
+                                )}
+                            </>
                         )}
                         <ExcelExportButton
                             permissionModule="work-orders"
@@ -628,6 +749,55 @@ function WorkOrdersPage() {
                                             {orders.length === 0 ? 'Henüz iş emri yok.' : 'Arama kriterine uygun iş emri bulunamadı.'}
                                         </td>
                                     </tr>
+                                ) : detailTab === 'services' ? (
+                                    <>
+                                        {canUpdate && (
+                                            <form onSubmit={saveServiceLine} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', marginBottom: '16px', padding: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                                                <label style={{ ...detailLabelStyle, gridColumn: '1 / -1' }}>Hizmet Adı *
+                                                    <input required maxLength={150} value={serviceForm.name} onChange={(event) => setServiceForm((current) => ({ ...current, name: event.target.value }))} style={fieldStyle} />
+                                                </label>
+                                                <label style={detailLabelStyle}>Miktar *
+                                                    <input required min="0.01" step="0.01" type="number" value={serviceForm.quantity} onChange={(event) => setServiceForm((current) => ({ ...current, quantity: event.target.value }))} style={fieldStyle} />
+                                                </label>
+                                                {canViewCosts && <label style={detailLabelStyle}>Birim Fiyat
+                                                    <input min="0" step="0.01" type="number" value={serviceForm.unitPrice} onChange={(event) => setServiceForm((current) => ({ ...current, unitPrice: event.target.value }))} style={fieldStyle} />
+                                                </label>}
+                                                <label style={{ ...detailLabelStyle, gridColumn: '1 / -1' }}>Açıklama
+                                                    <input maxLength={500} value={serviceForm.description} onChange={(event) => setServiceForm((current) => ({ ...current, description: event.target.value }))} style={fieldStyle} />
+                                                </label>
+                                                <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                                                    {editingServiceId && <ActionButton action="cancel" variant="secondary" onClick={() => { setEditingServiceId(null); setServiceForm(emptyServiceForm); }}>Vazgeç</ActionButton>}
+                                                    <ActionButton action={editingServiceId ? 'edit' : 'add'} variant="secondary" type="submit">{editingServiceId ? 'Hizmeti Güncelle' : 'Hizmet Ekle'}</ActionButton>
+                                                </div>
+                                            </form>
+                                        )}
+                                        <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
+                                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                                                <thead><tr style={{ textAlign: 'left', background: '#f1f5f9' }}>
+                                                    {['Hizmet', 'Miktar', ...(canViewCosts ? ['Birim Fiyat', 'Toplam'] : []), 'Açıklama', ...(canUpdate ? ['İşlem'] : [])].map((label) => <th key={label} style={{ padding: '9px' }}>{label}</th>)}
+                                                </tr></thead>
+                                                <tbody>
+                                                    {orderServices.map((line) => (
+                                                        <tr key={line.id} style={{ borderTop: '1px solid #e2e8f0' }}>
+                                                            <td style={detailCellStyle}>{line.name}</td>
+                                                            <td style={detailCellStyle}>{line.quantity}</td>
+                                                            {canViewCosts && <td style={detailCellStyle}>{line.unitPrice}</td>}
+                                                            {canViewCosts && <td style={detailCellStyle}>{line.totalPrice}</td>}
+                                                            <td style={detailCellStyle}>{line.description || '-'}</td>
+                                                            {canUpdate && <td style={detailCellStyle}>
+                                                                <ActionButton action="edit" variant="secondary" onClick={() => {
+                                                                    setEditingServiceId(line.id);
+                                                                    setServiceForm({ name: line.name, quantity: String(line.quantity), unitPrice: String(line.unitPrice ?? 0), description: line.description || '' });
+                                                                }}>Düzenle</ActionButton>
+                                                                <ActionButton action="delete" variant="secondary" onClick={() => deleteServiceLine(line.id)}>Kaldır</ActionButton>
+                                                            </td>}
+                                                        </tr>
+                                                    ))}
+                                                    {orderServices.length === 0 && <tr><td colSpan={canUpdate ? (canViewCosts ? 6 : 4) : (canViewCosts ? 5 : 3)} style={{ padding: '20px', textAlign: 'center', color: '#64748b' }}>Bu iş emrine hizmet eklenmemiş.</td></tr>}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </>
                                 ) : (
                                     <GroupedTableRows
                                         rows={tableRows}
@@ -721,6 +891,73 @@ function WorkOrdersPage() {
                                 Açıklama
                                 <textarea maxLength={2000} rows={4} value={formData.description} onChange={(event) => updateForm('description', event.target.value)} style={{ ...fieldStyle, resize: 'vertical' }} />
                             </label>
+                            {!editingId && (
+                                <>
+                                    <fieldset style={{ gridColumn: '1 / -1', margin: 0, border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px' }}>
+                                        <legend style={{ padding: '0 6px', fontWeight: 700, fontSize: '13px' }}>Malzemeler</legend>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' }}>
+                                            <label style={detailLabelStyle}>Malzeme *
+                                                <select value={materialForm.itemId} onChange={(event) => setMaterialForm((current) => ({ ...current, itemId: event.target.value }))} style={fieldStyle}>
+                                                    <option value="">Malzeme seçin</option>
+                                                    {detailLookups.items.filter((item) => item.isActive).map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
+                                                </select>
+                                            </label>
+                                            <label style={detailLabelStyle}>Depo *
+                                                <select value={materialForm.warehouseId} onChange={(event) => setMaterialForm((current) => ({ ...current, warehouseId: event.target.value }))} style={fieldStyle}>
+                                                    <option value="">Depo seçin</option>
+                                                    {detailLookups.warehouses.filter((warehouse) => warehouse.isActive).map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} - {warehouse.name}</option>)}
+                                                </select>
+                                            </label>
+                                            <label style={detailLabelStyle}>Miktar *
+                                                <input min="0.01" step="0.01" type="number" value={materialForm.quantity} onChange={(event) => setMaterialForm((current) => ({ ...current, quantity: event.target.value }))} style={fieldStyle} />
+                                            </label>
+                                            {canViewCosts && <label style={detailLabelStyle}>Birim Maliyet
+                                                <input min="0" step="0.01" type="number" value={materialForm.unitPrice} onChange={(event) => setMaterialForm((current) => ({ ...current, unitPrice: event.target.value }))} style={fieldStyle} />
+                                            </label>}
+                                            <label style={{ ...detailLabelStyle, gridColumn: '1 / -1' }}>Açıklama
+                                                <input maxLength={500} value={materialForm.description} onChange={(event) => setMaterialForm((current) => ({ ...current, description: event.target.value }))} style={fieldStyle} />
+                                            </label>
+                                        </div>
+                                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
+                                            <ActionButton action="add" variant="secondary" onClick={addDraftMaterial}>Malzeme Satırı Ekle</ActionButton>
+                                        </div>
+                                        {draftMaterials.map((line, index) => {
+                                            const item = detailLookups.items.find((item) => String(item.id) === String(line.itemId));
+                                            const warehouse = detailLookups.warehouses.find((warehouse) => String(warehouse.id) === String(line.warehouseId));
+                                            return <div key={`${line.itemId}-${index}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', padding: '6px 0', borderTop: '1px solid #f1f5f9', fontSize: '12px' }}>
+                                                <span>{item ? `${item.code} - ${item.name}` : line.itemId} · {warehouse ? `${warehouse.code} - ${warehouse.name}` : line.warehouseId} · {line.quantity}</span>
+                                                <button type="button" onClick={() => setDraftMaterials((current) => current.filter((_, lineIndex) => lineIndex !== index))} style={{ border: 0, background: 'transparent', color: '#991b1b', cursor: 'pointer' }}>Kaldır</button>
+                                            </div>;
+                                        })}
+                                    </fieldset>
+                                    <fieldset style={{ gridColumn: '1 / -1', margin: 0, border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px' }}>
+                                        <legend style={{ padding: '0 6px', fontWeight: 700, fontSize: '13px' }}>Hizmetler</legend>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' }}>
+                                            <label style={{ ...detailLabelStyle, gridColumn: '1 / -1' }}>Hizmet Adı *
+                                                <input value={serviceForm.name} onChange={(event) => setServiceForm((current) => ({ ...current, name: event.target.value }))} style={fieldStyle} />
+                                            </label>
+                                            <label style={detailLabelStyle}>Miktar *
+                                                <input min="0.01" step="0.01" type="number" value={serviceForm.quantity} onChange={(event) => setServiceForm((current) => ({ ...current, quantity: event.target.value }))} style={fieldStyle} />
+                                            </label>
+                                            {canViewCosts && <label style={detailLabelStyle}>Birim Fiyat
+                                                <input min="0" step="0.01" type="number" value={serviceForm.unitPrice} onChange={(event) => setServiceForm((current) => ({ ...current, unitPrice: event.target.value }))} style={fieldStyle} />
+                                            </label>}
+                                            <label style={{ ...detailLabelStyle, gridColumn: '1 / -1' }}>Açıklama
+                                                <input maxLength={500} value={serviceForm.description} onChange={(event) => setServiceForm((current) => ({ ...current, description: event.target.value }))} style={fieldStyle} />
+                                            </label>
+                                        </div>
+                                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
+                                            <ActionButton action="add" variant="secondary" onClick={addDraftService}>Hizmet Satırı Ekle</ActionButton>
+                                        </div>
+                                        {draftServices.map((line, index) => (
+                                            <div key={`${line.name}-${index}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', padding: '6px 0', borderTop: '1px solid #f1f5f9', fontSize: '12px' }}>
+                                                <span>{line.name} · {line.quantity}</span>
+                                                <button type="button" onClick={() => setDraftServices((current) => current.filter((_, lineIndex) => lineIndex !== index))} style={{ border: 0, background: 'transparent', color: '#991b1b', cursor: 'pointer' }}>Kaldır</button>
+                                            </div>
+                                        ))}
+                                    </fieldset>
+                                </>
+                            )}
                             {canViewCosts && (
                                 <div style={{ gridColumn: '1 / -1', padding: '10px', borderRadius: '7px', backgroundColor: '#eff6ff', color: '#1e40af', fontSize: '13px' }}>
                                     Maliyet alanı bu izne bağlıdır; hesaplama malzeme ve işçilik bağlantıları tamamlandığında etkinleşecektir.
@@ -747,6 +984,7 @@ function WorkOrdersPage() {
                         </div>
                         <div role="tablist" aria-label="İş emri detayları" style={{ display: 'flex', gap: '8px', margin: '14px 0' }}>
                             <button type="button" role="tab" aria-selected={detailTab === 'materials'} onClick={() => switchDetailTab('materials')} style={tabButtonStyle(detailTab === 'materials')}>Kullanılan Malzemeler</button>
+                            <button type="button" role="tab" aria-selected={detailTab === 'services'} onClick={() => switchDetailTab('services')} style={tabButtonStyle(detailTab === 'services')}>Hizmetler</button>
                             <button type="button" role="tab" aria-selected={detailTab === 'personnel'} onClick={() => switchDetailTab('personnel')} style={tabButtonStyle(detailTab === 'personnel')}>Çalışan Personel</button>
                         </div>
                         {detailError && <div role="alert" style={{ padding: '10px', marginBottom: '12px', borderRadius: '7px', background: '#fee2e2', color: '#991b1b' }}>{detailError}</div>}

@@ -3,6 +3,7 @@ import { apiFetch, localizeApiMessage } from '../apiClient';
 import { hasPermission } from '../auth/permissionAccess';
 import ActionButton from '../components/ActionButton';
 import ListToolbarCount from '../components/ListToolbarCount';
+import EntityAttachments from '../components/EntityAttachments';
 
 const API_URL = 'https://localhost:7027/api/personnel';
 
@@ -198,6 +199,7 @@ function PersonnelPage() {
             <div className="hys-table-actions" role="toolbar" aria-label="Personel işlemleri">
                 <ActionButton action="add" disabled={!canCreate} onClick={openNew}>Yeni Personel</ActionButton>
                 <ActionButton action="edit" variant="edit" disabled={!canUpdate || !people.some((person) => person.id === selectedId)} onClick={() => openEdit(people.find((person) => person.id === selectedId))}>Düzenle</ActionButton>
+                <EntityAttachments entityType="personnel" entityId={selectedId} permissionModule="personnel" />
                 <input aria-label="Personel ara" type="search" placeholder="Ad, proje veya bölüm ara" value={search} onChange={(event) => setSearch(event.target.value)} style={{ minWidth: '220px', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }} />
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
                     <input type="checkbox" checked={includeInactive} onChange={(event) => setIncludeInactive(event.target.checked)} />
@@ -268,6 +270,7 @@ function PersonnelPage() {
                             <input type="checkbox" checked={formData.isActive} onChange={(event) => updateForm('isActive', event.target.checked)} />
                             Aktif
                         </label>
+                        {editingId && <EntityAttachments entityType="personnel" entityId={editingId} permissionModule="personnel" embedded />}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' }}>
                             <ActionButton action="cancel" variant="secondary" onClick={() => setIsEditorOpen(false)}>İptal</ActionButton>
                             <button type="submit" style={{ padding: '9px 18px', background: '#2563eb', color: '#fff', border: 0, borderRadius: '6px', fontWeight: 600 }}>Kaydet</button>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../apiClient';
+import { filterPermissionGroups, sortPermissionGroups } from '../utils/permissionGroupUtils';
 
 const ADMIN_URL = 'https://localhost:7027/api/admin';
 
@@ -18,7 +19,7 @@ export default function PermissionCatalogPage() {
                 const [permissionData, roleData] = await Promise.all([permissionResponse.json(), roleResponse.json()]);
                 if (!permissionResponse.ok || !roleResponse.ok) throw new Error('Yetki listesi yüklenemedi. Kullanıcı ve yetki yönetimi iznini kontrol edin.');
                 if (cancelled) return;
-                setGroups(permissionData);
+                setGroups(sortPermissionGroups(permissionData));
                 setRoles(roleData);
                 setSelectedRoleId(String(roleData[0]?.id ?? ''));
             })
@@ -28,12 +29,7 @@ export default function PermissionCatalogPage() {
     }, []);
 
     const selectedRole = roles.find((role) => String(role.id) === selectedRoleId);
-    const normalizedSearch = search.trim().toLocaleLowerCase('tr-TR');
-    const visibleGroups = useMemo(() => groups.map((group) => ({
-        ...group,
-        permissions: group.permissions.filter((permission) =>
-            !normalizedSearch || `${permission.name} ${permission.code} ${group.group}`.toLocaleLowerCase('tr-TR').includes(normalizedSearch)),
-    })).filter((group) => group.permissions.length > 0), [groups, normalizedSearch]);
+    const visibleGroups = useMemo(() => filterPermissionGroups(groups, search), [groups, search]);
 
     const card = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 9 };
     const control = { padding: '9px 11px', border: '1px solid #cbd5e1', borderRadius: 6, background: '#fff', color: '#0f172a', font: 'inherit' };

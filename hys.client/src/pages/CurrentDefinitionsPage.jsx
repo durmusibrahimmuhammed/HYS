@@ -26,10 +26,11 @@ const columns = [
     { key: 'id', label: 'ID', value: (row) => row.id },
     { key: 'code', label: 'Kod', value: (row) => row.code },
     { key: 'name', label: 'Tanım', value: (row) => row.name },
+    { key: 'isDefault', label: 'Varsayılan', value: (row) => row.isDefault ? 'Evet' : 'Hayır' },
     { key: 'isActive', label: 'Aktif', value: (row) => row.isActive ? 'Aktif' : 'Pasif' },
 ];
 const COLUMN_KEYS = columns.map((column) => column.key);
-const DEFAULT_WIDTHS = { id: 90, code: 150, name: 240, isActive: 150 };
+const DEFAULT_WIDTHS = { id: 90, code: 150, name: 240, isDefault: 130, isActive: 150 };
 const inputStyle = { display: 'block', width: '100%', boxSizing: 'border-box', marginTop: '5px', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', background: '#fff', color: '#1e293b', font: 'inherit' };
 
 async function errorMessage(response, fallback) {
@@ -50,7 +51,7 @@ function CurrentDefinitionsPage() {
     const [filter, setFilter] = useState('');
     const [selectedId, setSelectedId] = useState(null);
     const [editingId, setEditingId] = useState(null);
-    const [form, setForm] = useState({ code: '', name: '', isActive: true });
+    const [form, setForm] = useState({ code: '', name: '', isActive: true, isDefault: false });
     const [modalOpen, setModalOpen] = useState(false);
     const [isFilterView, setIsFilterView] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -129,7 +130,7 @@ function CurrentDefinitionsPage() {
     const openNew = () => {
         if (!hasPermission('currents.create')) return;
         setEditingId(null);
-        setForm({ code: '', name: '', isActive: true });
+        setForm({ code: '', name: '', isActive: true, isDefault: false });
         setError('');
         setModalOpen(true);
     };
@@ -137,7 +138,7 @@ function CurrentDefinitionsPage() {
     const openEdit = (definition) => {
         if (!definition || !hasPermission('currents.update')) return;
         setEditingId(definition.id);
-        setForm({ code: definition.code, name: definition.name, isActive: definition.isActive });
+        setForm({ code: definition.code, name: definition.name, isActive: definition.isActive, isDefault: definition.isDefault || false });
         setError('');
         setModalOpen(true);
     };
@@ -256,7 +257,8 @@ function CurrentDefinitionsPage() {
                         <label style={{ display: 'block', marginTop: '12px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>Tanım *
                             <input required maxLength={150} value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} style={inputStyle} />
                         </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '14px 0' }}><input type="checkbox" checked={!!form.isActive} onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked }))} /> Aktif</label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '14px 0 6px' }}><input type="checkbox" checked={!!form.isActive} onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked, isDefault: event.target.checked ? current.isDefault : false }))} /> Aktif</label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '6px 0 14px' }}><input type="checkbox" checked={!!form.isActive && !!form.isDefault} disabled={!form.isActive} onChange={(event) => setForm((current) => ({ ...current, isDefault: event.target.checked }))} /> Varsayılan</label>
                         {error && <div role="alert" style={{ marginBottom: '12px', color: '#b91c1c' }}>{error}</div>}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                             <ActionButton action="cancel" variant="secondary" onClick={() => setModalOpen(false)}>İptal</ActionButton>

@@ -489,7 +489,8 @@ public sealed class AdminController(AppDbContext db) : ControllerBase
             .Include(item => item.GroupMemberships).ThenInclude(member => member.Group).ThenInclude(group => group.Permissions)
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (user is null) return NotFound(new { message = "Kullanıcı bulunamadı." });
-        if (user.Role.Name == PermissionCatalog.SystemAdministratorRoleName)
+        if (user.Role.Name == PermissionCatalog.SystemAdministratorRoleName ||
+            user.Roles.Any(item => item.Role.Name == PermissionCatalog.SystemAdministratorRoleName))
             return Conflict(new { message = "Sistem yöneticisinin tam yetkileri değiştirilemez." });
 
         var proposedOverrides = user.PermissionOverrides

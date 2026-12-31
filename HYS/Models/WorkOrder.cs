@@ -34,6 +34,7 @@ public sealed class WorkOrder
     public WorkOrderMaterialIssueTiming MaterialIssueTiming { get; set; } = WorkOrderMaterialIssueTiming.OnSave;
     public ICollection<WorkOrderMaterialLine> Materials { get; set; } = new List<WorkOrderMaterialLine>();
     public ICollection<WorkOrderPersonnelLine> Personnel { get; set; } = new List<WorkOrderPersonnelLine>();
+    public ICollection<WorkOrderServiceLine> Services { get; set; } = new List<WorkOrderServiceLine>();
 
     public DateTime RequestedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? PlannedStartAtUtc { get; set; }

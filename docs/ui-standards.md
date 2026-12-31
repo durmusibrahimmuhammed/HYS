@@ -15,7 +15,9 @@ Bu standart tum HYS ekranlari icin gecerlidir; ItemsPage yalnizca gorsel referan
 - Kayit ekleme ve duzenleme formlari ortak modal ve form kontrol gorunumunu izler; alanlar ilgili ekranin ihtiyacina gore belirlenir.
 - Aktif/pasif durumlari ortak rozet renkleriyle gosterilir. Kaydi silmek yerine pasife alma tercih edilir; silme gerekiyorsa ilgili is kurali uygulanir.
 - Islem dugmeleri ve disari aktarma eylemleri hem arayuzde hem API yetkileriyle korunur.
+- Malzeme, depo, cari, varlik ve personel kartlarinda dosya ekleme ve varsayilan secimi duzenleme formunda yapilir. Varsayilan dosya liste ekraninda duzenleme acmadan ikon dugmesiyle uygulama ici popup'ta goruntulenir; uzerine gelindiginde dugme etiketi gorunur. Resim, PDF, Excel/CSV ve DOCX icerigi popup'ta onizlenir; legacy DOC dosyalari indirme baglantisi sunar. Dosya API'si ilgili modulun okuma, guncelleme ve silme izinlerini kullanir; dosya turu ve boyutu sunucuda dogrulanir.
 - Tanım/master-data liste ekranlarında tek Excel butonu ortak `DefinitionExcelTransfer` bileşeniyle verilir; menü şablon indirme, Excel'e aktarma ve yükleme seçeneklerini içerir. Ayrı Excel'e Aktar butonu kullanılmaz. Buton, ekran başlığındaki mevcut Excel aktarım konumuna yerleştirilir ve `screenId` ile kendi alan şablonunu/API eşlemesini seçer.
+- Hareket ekranlarında kullanılan tanımlarda `Varsayılan` işaretlenir. Yeni hareket kaydı açıldığında varsayılan aktif kayıt otomatik seçilir; varsayılan tanım yoksa mevcut ilk aktif kayıt seçilebilir.
 - Her şablon ilgili tanımın alanlarını kullanır; zorunlu sütun/alan ve tür kontrolleri yüklemede yapılır, ayrıca satır API doğrulamasından geçer. Var olan veya aynı dosyada tekrarlanan tanımlar eklenmeden atlanır; sonuçta eklenen, atlanan ve hatalı satırlar bildirilir.
 - Yeni tanım ekranları için `DefinitionExcelTransfer` içinde alan şeması/API eşlemesi eklenmeli ve ekran başlığında bileşen kendi `screenId` değeriyle kullanılmalıdır. Gizli bağlantı bilgileri şablona mevcut değer olarak yazılmaz; kullanıcıdan gelen sırlar sunucudaki şifreli saklama akışından geçmelidir.
 
@@ -23,11 +25,20 @@ Bu standart tum HYS ekranlari icin gecerlidir; ItemsPage yalnizca gorsel referan
 
 Giris, yapay zeka asistani, yardim ve ayarlar gibi tablo disi ekranlar kendi amacina uygun yerlesimi koruyabilir. Bunlar da HYS renk paleti, tipografi, dugme, form ve durum gorunumlerinden ayrilmaz.
 
+## Yetki standardi
+
+- `Admin` sistem rolu yerlesik ve degistirilemez; yeniden adlandirilamaz, izinleri duzenlenemez, pasife alinamaz veya silinemez.
+- Etkin `Admin` rolundeki kullanici, dogrudan kullanici veya grup izin istisnalarindan bagimsiz olarak `PermissionCatalog.Codes` icindeki tum izinlere sahiptir.
+- Admin hesabinin yonetim API'leriyle devre disi birakilmasi, Admin rolunun kaldirilmasi/aktarilmasi veya kullanici izinlerinin dogrudan degistirilmesi engellenir.
+- Her yeni ekran/ozellik izni `PermissionCatalog.All` kataloguna eklenir. Baslangic yetkilendirme esitlemesi bu izni Admin rolune de atar; yeni ekranlar Admin'den ayri manuel izin gerektirmez.
+- Rol yonetimi ve etkin izin cozumu icin regresyon testleri, Admin'in katalogdaki mevcut tum izinlere sahip oldugunu ve rolunun degistirilemedigini dogrular.
+- Yetki katalogu ile rol/grup/kullanici izin ekranlari izinleri ana menu sirasinda gruplar; her modulun menu izni kendi grubunun ilk satirinda gosterilir. Arama izin adini, kodunu ve ana modul adini filtreler; eslesmeyen gruplar gizlenir.
+
 ## Is emri yetkileri
 
-- Is emri malzeme cikisi `work-orders.material-issue` izniyle korunur; bu izin stok hareketini kendiliginden baslatmaz.
+- Is emri malzeme cikisi `work-orders.material-issue` izniyle korunur. Stok dusum zamani `work-orders.material-issue-policy.manage` ile yonetilir; kaydedilen malzeme satiri kaldirildiginda bagli stok hareketi pasiflestirilir.
 - Is emri maliyet alanlari `work-orders.cost.read` izni olmadan arayuzde gosterilmez ve API'den sunulmaz.
-- Malzeme stok dusumu ve maliyet hesaplama, ilgili entegrasyon asamasi tamamlanana kadar gerceklesmez.
+- Is emri stok dusum zamani yeni emirler icin kayit aninda veya is emri kapatildiginda calisacak sekilde ayarlanabilir.
 - Varlik/demirbas kartlarinda `Bakim gerektirir` secenegi acik olan kayitlar Is Emri varlik listesinde secilebilir; diger demirbaslar genel varlik listesinde kalir ancak Is Emri varligi olarak kullanilmaz.
 
 ## Gelistirme kontrol listesi

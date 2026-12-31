@@ -1,8 +1,23 @@
 # HYS AI Handoff / Devam Komutu
 
-## 2026-12-29 guncel degisiklikler ve kararlar
+## Guncel standartlar: yonetici yetkileri ve Is Emri
 
-Bu bolum en guncel durumdur; asagidaki daha eski Finance/aktif is/yerel durum notlariyla celiski varsa bu bolumu esas al. Bu tarihte tamamlanan degisiklikler:
+- `Admin` sistem rolu her zaman etkin ve degistirilemez; yeni ekran izinleri dahil `PermissionCatalog.Codes` icindeki tum yetkileri alir. Dogrudan kullanici/grup izin istisnalari Admin'in etkin izinlerini dusuremez.
+- Admin hesabinin yonetim API'leri kullanici izinlerini duzenleyemez; hesaptan Admin rolu kaldirilamaz/baska role aktarilamaz ve hesap devre disi birakilamaz.
+- Yeni izinler `PermissionCatalog.All` kataloguna eklenmelidir. Baslangic yetkilendirme esitlemesi yeni izinleri Admin rolune de atar; rol yonetimi ve izin cozumu testlerle korunur.
+- Yetki katalogu ve rol/grup/kullanici izin editorleri ana menu sirasina gore siralanir; her modulun `.menu` izni grubunun ilkinde yer alir. Izin adi, kodu ve modul adina gore arama sonuc disindaki gruplari filtreler. Ortak islevler `hys.client/src/utils/permissionGroupUtils.js` icindedir.
+- Is Emri detayinda Malzeme, Hizmet ve Personel sekmeleri bulunur. Hizmet kayitlari `WorkOrderServiceLines` tablosunda saklanir; ekleme/guncelleme/silme `/api/work-orders/{id}/services` endpoint'iyle yapilir. Birim fiyat ve toplam tutar `work-orders.cost.read` izniyle goruntulenir.
+- Yeni Is Emri kaydinda Malzeme ve Hizmet satirlari ana kayit formunda eklenebilir. Ana kayit once transaction icinde olusturulur; satirlar ana kayit basarili olunca ayni transaction'da kaydedilir.
+- Is Emri Durumlari, Cari Tanimlari, Ambarlar ve Malzeme Kartlari varsayilan secimi destekler. Yeni hareket kayitlari varsayilan aktif kaydi otomatik secer.
+- Is Emri listesi, is emirleri ve tanimlari yuklerken yonetim iznine bagli stok dusum politikasini ayri ve engellemeyen bir istek olarak alir. Politika istegi basarisiz olsa bile liste/tanim yuklemesi surer; tanimlar yuklenmediyse "durum tanimlayin" uyarisi gosterilmez.
+- Is Emri stok dusumu yeni emirler icin "malzeme kaydedilince" veya "is emri kapatilinca" ayarlanir. Malzeme satiri kaldirilinca bagli stok hareketi pasiflestirilir. Maliyet gosterimi ayri `work-orders.cost.read` iznine tabidir.
+- Kalici gelistirme standardi `docs/ui-standards.md` icindedir. Bu dosya devam baglami ve guncel kararlar icindir.
+- Dogrulama: istemci testleri 74/74, lint ve production build basarili; Work Order Release testleri 4/4 basarili. Mevcut Vite buyuk chunk ve .NET nullable/CA2024 uyarilari degismedi.
+- Bu degisiklikler commit/push edilmedi. Debug API yeniden baslatildi (PID 29404); `/api/auth/status` ve istemci `http://localhost:5173/` HTTP 200 donuyor. Izin ekrani aciksa tarayiciyi yenilemek gerekebilir. Release testleri kilitli Debug ciktisindan bagimsiz calisti.
+
+## 2026-12-29 degisiklik snapshot'i
+
+Bu tarihsel snapshot, daha asagidaki eski Finance/aktif is/yerel durum notlarindan yenidir; ancak dosyanin basindaki guncel standartlar ve devam noktasi daha gunceldir.
 
 ### Malzeme tanimlari
 
@@ -88,7 +103,7 @@ Bu bolum en guncel durumdur; asagidaki daha eski Finance/aktif is/yerel durum no
 
 ### Onceki kapsamdan halen gecerli kararlar
 
-- Is emirlerinde stok dusumu ve maliyet hesaplamasi yapilmayacak; bunlar sonraki asamaya birakildi. `work-orders.material-issue` ve `work-orders.cost.read` yalnizca izin hazirligidir, gercek endpoint davranisi yoktur.
+- Tarihsel not: Is Emri stok dusumu ve malzeme endpoint'leri sonraki asamaya birakilmisti; bu karar daha sonra malzeme/personel akisiyla degistirildi. Guncel stok politikasi ve silinen malzeme satirina bagli hareketin pasiflestirilmesi icin bu dosyanin basindaki "Guncel standartlar" bolumunu esas al.
 - Eski SYS/ASPX kodu is akisi ve alan referansi olarak kullanilir; kodu veya legacy SQL/connection bilgilerini kopyalama.
 - Yeni ekran navigasyonu/menu kayitlari icin `menuRegistry.js` tek kaynak olmaya devam eder.
 
@@ -115,10 +130,10 @@ Her commit/push isleminden once bu bolume o commit'in kapsamini, degisen ana dos
 
 - Son commit `650466f docs: update AI handoff with recent changes`; onceki ozellik commit'leri `ebec77c`, `5e7d8f1` ve `5ed2310`'dir.
 - Bu dort commit `mdoyun2/HYS` reposunun `master` dalina push edilip `650466f5e5520f707ac20b030ce4e0327cbbc3a7` SHA'siyle dogrulandi. Mevcut `origin` farkli repo (`aysegulkarahandurmus/HYS`) oldugu icin `git status` ona gore `ahead 4` gosterebilir.
-- Kod degisiklikleri push edildiginde calisma alani temizdi; su anki tek yerel degisiklik bu handoff dosyasidir.
+- Push sonrasi eski durum kaydi: calisma alani temizdi. Guncel yerel/commit edilmemis degisiklikler: `AdminController.cs`, `RolePermissionTests.cs`, `WorkOrdersPage.jsx`, yeni `workOrderData.js` ve testi, `docs/ui-standards.md`, bu handoff ve onceki `App.jsx`/`menuRegistry.test.js` menu-kapali duzeltmesi.
 - Tamamlanmis guncel kapsam: finans durum tanimlari/varsayilan durum, finans ve ortak liste/filtre UX iyilestirmeleri, malzeme receteleri ve audit log.
 - Recete migration'i `20261229121211_AddMaterialRecipes` yerel veritabanina uygulandi. API/frontend daha once 7027/5173 portlarinda dogrulandi; yeniden baslatma gerekip gerekmedigini portlardan kontrol et.
-- Su an bu kapsamda acik bir uygulama istegi yok. Yeni bir is geldiginde, eski asagidaki bolumlerdeki Finance ilk-asama ve migration bekliyor notlarini guncel durum sanma.
+- Onceki Finance-asamalandirma istekleri tamamlanmistir; bu oturumun guncel uygulama durumu ve acik kalan sinirlari dosyanin basindaki guncel standartlar bolumundedir.
 - Kullanici SYS `Assets` ekranindaki "Asset" kavramini HYS'deki bakim yapilabilen varlik olarak acikladi. Her demirbas bakim gerektirmez; varlik kartindaki `RequiresMaintenance` alani bu ayrimi yapar.
 - Commitlenen degisiklikler varlik kartina SYS VarlikListesi alanlarini ekler (kapi/plaka, sahip, sase/motor no, renk, sorumlu/telefon), bakim gerektiren varliklari Is Emri secim listesine sunar ve secilen varligin ayrintilarini formda gosterir.
 - Is Emri icin gelistirme ortamina ozel, idempotent test verisi `HYS/Data/WorkOrderDevelopmentSeeder.cs` ile eklenir: durum, oncelik, tur, is tipi, bekleme nedeni icin birer tanim ve bir test varligi. Seeder yalnizca Development ortaminda cagrilir; production veritabanina test verisi eklenmez.
@@ -126,25 +141,25 @@ Her commit/push isleminden once bu bolume o commit'in kapsamini, degisen ana dos
 - Cari Tanimlari API'sindeki `current-definitions` yolunun tireli olmasi nedeniyle middleware izin eslemesi kaciriliyordu; `aa94e20` bu eslemeyi duzeltti ve regresyon testi ekledi.
 - Kullanici referansi `D:\Visual Studio\SYS_20241211\SYS\SYS\Finance` klasorudur. ASPX ekran akislarini ve code-behind hesaplamalarini HYS'de yeniden uygula; legacy SQL/connection bilgilerini kopyalama.
 
-## Aktif kullanici istegi ve devam noktasi
+## Tarihsel Is Emri ekran referansi
 
-Bu bolumdeki eski Finance-asamalandirma notu tarihsel baglamdir ve tamamlanmis/sonraki isteklerle supersede edilmistir. Guncel tamamlanmis degisiklikler ile kullanici kararlarinin kaydi dosyanin basindaki "2026-12-29 guncel degisiklikler ve kararlar" bolumundedir. Su an bu eski is akisi icin bekleyen onay yok.
+Asagidaki SYS ASPX sayfasi ilk Is Emri ekrani icin tarihsel alan/is-akisi referansidir. Malzeme ve personel sekmeleri, malzeme endpoint'leri ve stok hareketi akisi HYS'de sonradan uygulanmistir. Guncel standart ve uygulama durumu icin dosyanin basindaki bolumleri esas al.
 
 `D:\Visual Studio\SYS_20241211\SYS\SYS\WorkOrders\IsEmriListesi.aspx`
 
-Ilgili eski kod-behind:
+Ilgili eski code-behind:
 
 `D:\Visual Studio\SYS_20241211\SYS\SYS\WorkOrders\IsEmriListesi.aspx.cs`
 
-Eski ASP.NET Web Forms/DevExpress kodunu kopyalama. Yalnizca is akisini ve alanlari referans al; React + ASP.NET Core + EF Core deseninde uygula. Eski listede onemli gorunen alanlar: is emri no, tur, is tipi, oncelik, durum, sevkiyat/arıza tarih-saatleri, fis turu, cikis ambari, cari, arac/plaka, motor/sase no, KM, talep eden/sorumlu, aciklama, planlanan baslangic/bitis, yapilan isler. Is emri detayinda malzeme ve servis/iscilik satirlari da eski sistemde var; bunlarin API/veri baglantilari HYS'de henüz tamamlanmadi.
+Eski ASP.NET Web Forms/DevExpress kodunu kopyalama. Yalnizca is akisini ve alanlari referans al; React + ASP.NET Core + EF Core deseninde uygula. Eski listede onemli gorunen alanlar: is emri no, tur, is tipi, oncelik, durum, sevkiyat/arıza tarih-saatleri, fis turu, cikis ambari, cari, arac/plaka, motor/sase no, KM, talep eden/sorumlu, aciklama, planlanan baslangic/bitis, yapilan isler.
 
-Kullanici acikca bu asamada **stok dusumu ve maliyet hesaplamasi yapilmamasini** secti. Bunlar sonraki asamaya birakilmali. Ayri yetkiler tanimlandi: `work-orders.material-issue` ve `work-orders.cost.read`. Su an bunlar sadece izin katalogu/middleware ve ekrandaki yetki farkindaligi icin hazirliktir; malzeme cikis endpoint'i, maliyet endpoint'i, stok hareketi olusturma veya maliyet hesabi varmis gibi davranma. Maliyet API'si henuz yoktur; izin olmayan kullaniciya maliyet verisi donulmemelidir.
+Tarihsel karar: stok dusumu ve maliyet hesaplamasi daha once sonraki asamaya birakilmisti. Is Emri malzeme/personel akisinin eklenmesiyle malzeme endpoint'i, ayarlanabilir stok dusum zamani ve bagli stok hareketi pasiflestirme davranisi uygulandi. Maliyet API'si henuz yoktur; izin olmayan kullaniciya maliyet verisi donulmemelidir.
 
 ## Depo ve yerel durum
 
 - Depo: `aysegulkarahandurmus/HYS`, calisma klasoru `C:\Muammer\Projects\HYS`.
 - Aktif dal `master`; son commit `650466f`. Son dort commit `mdoyun2/HYS` upstream-redirected URL-ine push edildi; workspace `origin` ayari `aysegulkarahandurmus/HYS` olarak degismeden kaldi.
-- Bu handoff degisikligi commitlenmedi; diger mevcut yerel degisiklikleri koru ve kullanici istemedikce commit/push etme.
+- Guncel Is Emri/izin/UI duzeltmeleri ve onceki menu-kapali degisikligi yerelde commitlenmemistir. Tum degisiklikleri koru; kullanici istemedikce commit/push etme.
 - Ilk Is Emri degisiklikleri `8e1dd57`, Assets/varlik gelistirmeleri `2122850`, Cari gelistirmeleri `b63ff68` ve izin duzeltmesi `aa94e20` commit'leriyle push edildi. Sonraki degisiklikleri kullanici ayrica istemedikce commit/push etme.
 - Guncel upstream ile eski degisiklikler stash uzerinden birlestirildi. `stash@{0}` girdisi guvenlik icin hala duruyor; incelemeden silme ya da yeniden pop etme. `App.jsx` conflict'i cozuldu ve merge marker kalmadigi dogrulandi.
 - Yerel migration otomasyonu `scripts/migrate.ps1` ile calistirildi. Yerel DB'ye Is Emri, `AddAssetMaintenanceFields`, `AddCurrentsAndAssetOwners` ve `AddCurrentSection` migration'lari uygulandi; Development ortaminda Is Emri tanimlari ve test varligi otomatik eklenir. Baglanti bilgisini user secrets/ignored config'de tut; hicbir zaman repoya yazma.
@@ -171,9 +186,9 @@ Kullanici acikca bu asamada **stok dusumu ve maliyet hesaplamasi yapilmamasini**
 - Is emri listeleme: `work-orders.read`.
 - Olusturma/duzenleme: `work-orders.create`, `work-orders.update`.
 - Raporlama/gruplama ve disa aktarma/yazdirma: mevcut standart `work-orders.report`, `work-orders.export-*`, `work-orders.print` izinleri.
-- Sonraki stok cikisi: `work-orders.material-issue` (hazirlik var, endpoint/stock movement davranisi yok).
+- Malzeme stok cikisi `work-orders.material-issue` izniyle korunur; stok dusum zamani `work-orders.material-issue-policy.manage` ile yonetilir. Endpoint/hareket akisi uygulanmistir.
 - Sonraki maliyet goruntuleme: `work-orders.cost.read` (gercek maliyet verisi/API yok).
-- API erisimini sadece React'te gizlemek yeterli degildir; `HYS/PermissionMiddleware.cs` sunucu tarafindaki zorunlu kontrol noktasi. Yeni maliyet veya malzeme cikis API'lerinde izin eslemesini ve testleri ekle.
+- API erisimini sadece React'te gizlemek yeterli degildir; `HYS/PermissionMiddleware.cs` sunucu tarafindaki zorunlu kontrol noktasi. Yeni maliyet API'lerinde izin eslemesini ve testleri ekle.
 - Finance ekran/API: `finance.menu`, `finance.read`, `finance.create`, `finance.update`; cari lookuplari icin ek `currents.read`, stok etkisi icin `stock-movements.read` ve `stock-movements.create` gerekir. Stok detaylari okuma izni yoksa DTO'da gizlenir; gizli stok satirlarini duzenleme engellenir.
 
 ## Mimari ve dosya haritasi

@@ -18,6 +18,7 @@
         public string Name { get; set; } = string.Empty;
         public string? Location { get; set; }
         public bool IsActive { get; set; } = true;
+        public bool IsDefault { get; set; }
 
         // Parametrik takip alanları
         public DataSourceType SourceType { get; set; } = DataSourceType.Manual;

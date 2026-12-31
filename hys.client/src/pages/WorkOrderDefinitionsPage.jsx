@@ -15,12 +15,13 @@ import useTablePreferences from '../hooks/useTablePreferences';
 import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 
 const API_URL = 'https://localhost:7027/api/work-order-definitions';
-const COLUMN_KEYS = ['id', 'code', 'name', 'isActive', 'isClosed'];
+const COLUMN_KEYS = ['id', 'code', 'name', 'isDefault', 'isActive', 'isClosed'];
 
 const columns = [
     { key: 'id', label: 'ID', filterKey: 'id', placeholder: 'Ara...', value: (row) => row.id },
     { key: 'code', label: 'Kod', filterKey: 'code', placeholder: 'İçerir...', value: (row) => row.code },
     { key: 'name', label: 'Tanım', filterKey: 'name', placeholder: 'İçerir...', value: (row) => row.name },
+    { key: 'isDefault', label: 'Varsayılan', filterKey: 'default', placeholder: 'Evet / Hayır', value: (row) => row.isDefault ? 'Evet' : 'Hayır' },
     {
         key: 'isActive',
         label: 'Aktif',
@@ -37,7 +38,7 @@ const columns = [
     },
 ];
 
-const emptyForm = { code: '', name: '', isActive: true, isClosed: false };
+const emptyForm = { code: '', name: '', isActive: true, isDefault: false, isClosed: false };
 
 const inputStyle = {
     width: '100%',
@@ -92,6 +93,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
         code: 140,
         name: 280,
         isActive: 150,
+        isDefault: 130,
         isClosed: 160,
     });
     const [hiddenColumns, setHiddenColumns] = useState(() => {
@@ -183,7 +185,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
         if (!definition || !hasPermission('work-orders.update')) return;
         setError('');
         setEditingId(definition.id);
-        setFormData({ code: definition.code, name: definition.name, isActive: definition.isActive, isClosed: definition.isClosed || false });
+        setFormData({ code: definition.code, name: definition.name, isActive: definition.isActive, isDefault: definition.isDefault || false, isClosed: definition.isClosed || false });
         setIsModalOpen(true);
         setContextMenu(null);
     };
@@ -316,6 +318,7 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
             code: formData.code.trim(),
             name: formData.name.trim(),
             isActive: formData.isActive,
+            isDefault: formData.isActive && formData.isDefault,
             isClosed: kind === 'status' && formData.isClosed,
         };
         try {
@@ -523,6 +526,10 @@ function WorkOrderDefinitionsPage({ kind, title, shortcutMap, isShortcutModalOpe
                             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
                                 <input type="checkbox" checked={formData.isActive} onChange={(event) => setFormData((current) => ({ ...current, isActive: event.target.checked }))} />
                                 Aktif
+                            </label>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+                                <input type="checkbox" checked={formData.isActive && formData.isDefault} disabled={!formData.isActive} onChange={(event) => setFormData((current) => ({ ...current, isDefault: event.target.checked }))} />
+                                Varsayılan
                             </label>
                             {kind === 'status' && (
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>

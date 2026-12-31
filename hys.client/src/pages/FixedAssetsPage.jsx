@@ -13,6 +13,7 @@ import { paginateRows, sortRows, toggleSort } from '../utils/tableUtils';
 import ActionButton from '../components/ActionButton';
 import PageFilterView from '../components/PageFilterView';
 import PageViewTabs from '../components/PageViewTabs';
+import EntityAttachments from '../components/EntityAttachments';
 
 const API_URL = 'https://localhost:7027/api/fixedassets';
 const CURRENTS_URL = 'https://localhost:7027/api/currents/lookups';
@@ -220,6 +221,7 @@ function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+N', EDIT_RECORD: 'C
                 <div className="hys-table-actions" role="toolbar" aria-label="Demirbaş tablosu işlemleri">
                     <ActionButton action="add" onClick={openNew} disabled={!hasPermission('fixed-assets.create')}>Ekle ({shortcutMap.NEW_RECORD})</ActionButton>
                     <ActionButton action="edit" variant="edit" onClick={() => selectedAsset && openEdit(selectedAsset)} disabled={!selectedAsset || !hasPermission('fixed-assets.update')}>Düzenle ({shortcutMap.EDIT_RECORD})</ActionButton>
+                    <EntityAttachments entityType="assets" entityId={selectedAsset?.id} permissionModule="fixed-assets" />
                     <ListToolbarCount>
                         Filtrelenen: <strong>{filteredRows.length}</strong> / Toplam: <strong>{assets.length}</strong>
                         {hasActiveFilter && <span style={{ marginLeft: '10px' }}>Filtre aktif</span>}
@@ -273,6 +275,7 @@ function FixedAssetsPage({ shortcutMap = { NEW_RECORD: 'Ctrl+N', EDIT_RECORD: 'C
                     <label style={{ display: 'block', marginTop: '12px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>Açıklama<textarea value={form.description || ''} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} rows={3} style={{ ...INPUT_STYLE, marginTop: '5px', fontWeight: 400, resize: 'vertical' }} /></label>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '14px 0 8px' }}><input type="checkbox" checked={!!form.requiresMaintenance} onChange={(event) => setForm((current) => ({ ...current, requiresMaintenance: event.target.checked }))} /> Bakım gerektirir; İş Emri varlık listesinde göster</label>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '8px 0 14px' }}><input type="checkbox" checked={!!form.isActive} onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked }))} /> Aktif</label>
+                    {editingId && <EntityAttachments entityType="assets" entityId={editingId} permissionModule="fixed-assets" embedded />}
                     {error && <div role="alert" style={{ marginBottom: '12px', color: '#b91c1c', fontSize: '13px' }}>{error}</div>}
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}><ActionButton action="cancel" variant="secondary" onClick={() => setModalOpen(false)}>İptal</ActionButton><button type="submit" style={{ ...BUTTON_STYLE, border: 0, background: '#2563eb', color: '#fff' }}>Kaydet</button></div>
                 </form>

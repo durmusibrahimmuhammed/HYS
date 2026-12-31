@@ -159,6 +159,13 @@ test('Top layout renders a dropdown for every non-Malzeme module', () => {
     assert.ok(nonMalzemeGroups.length >= 6);
 });
 
+test('Side menu starts with every module and subgroup collapsed', () => {
+    const appSource = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
+
+    assert.match(appSource, /const \[expandedGroups, setExpandedGroups\] = useState\(\{\}\);/);
+    assert.match(appSource, /const \[expandedSubGroups, setExpandedSubGroups\] = useState\(\{\}\);/);
+});
+
 test('Sık Kullanılanlar header star opens add and list actions', () => {
     const appSource = fs.readFileSync(new URL('../App.jsx', import.meta.url), 'utf8');
     const cssSource = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8');

@@ -45,8 +45,10 @@ namespace HYS.Data
         public DbSet<WorkOrder> WorkOrders { get; set; }
         public DbSet<WorkOrderMaterialLine> WorkOrderMaterialLines { get; set; }
         public DbSet<WorkOrderPersonnelLine> WorkOrderPersonnelLines { get; set; }
+        public DbSet<WorkOrderServiceLine> WorkOrderServiceLines { get; set; }
         public DbSet<WorkOrderMaterialIssuePolicy> WorkOrderMaterialIssuePolicies { get; set; }
         public DbSet<Personnel> Personnel { get; set; }
+        public DbSet<EntityAttachment> EntityAttachments { get; set; }
         public DbSet<FinanceDefinition> FinanceDefinitions { get; set; }
         public DbSet<FinanceExchangeRate> FinanceExchangeRates { get; set; }
         public DbSet<FinanceMovement> FinanceMovements { get; set; }
@@ -189,6 +191,7 @@ namespace HYS.Data
             name.Equals("PayType", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsInternalAuditField(Type entityType, string name) =>
+            entityType == typeof(EntityAttachment) && name == nameof(EntityAttachment.Content) ||
             entityType == typeof(AppUser) && name is nameof(AppUser.FailedLoginCount) or nameof(AppUser.LockoutUntilUtc) or nameof(AppUser.SecurityVersion) or nameof(AppUser.LastTwoFactorStep);
 
         private sealed record AuditSnapshot(EntityEntry Entry, EntityState State, Dictionary<string, object?>? OldValues, Dictionary<string, object?>? NewValues);
@@ -197,6 +200,10 @@ namespace HYS.Data
         {
             modelBuilder.Entity<AuditLog>().HasIndex(log => log.ChangedAtUtc);
             modelBuilder.Entity<AuditLog>().HasIndex(log => new { log.EntityName, log.EntityId });
+            modelBuilder.Entity<EntityAttachment>()
+                .HasIndex(attachment => new { attachment.OwnerType, attachment.OwnerId, attachment.IsDefault })
+                .IsUnique()
+                .HasFilter("[IsDefault] = 1");
             modelBuilder.Entity<AppPermission>().HasKey(permission => permission.Code);
             modelBuilder.Entity<MaterialType>()
                 .HasIndex(item => item.Code)
@@ -540,6 +547,12 @@ namespace HYS.Data
             modelBuilder.Entity<WorkOrderPersonnelLine>()
                 .HasIndex(line => new { line.WorkOrderId, line.PersonnelId })
                 .IsUnique();
+
+            modelBuilder.Entity<WorkOrderServiceLine>()
+                .HasOne(line => line.WorkOrder)
+                .WithMany(order => order.Services)
+                .HasForeignKey(line => line.WorkOrderId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<WorkOrderMaterialIssuePolicy>()
                 .HasKey(policy => policy.Id);

@@ -21,13 +21,23 @@ public static class WorkOrderDevelopmentSeeder
             if (await db.WorkOrderDefinitions.AnyAsync(
                     definition => definition.Kind == kind && definition.Code == code,
                     cancellationToken))
+            {
+                if (kind == "status" && code == "OPEN")
+                {
+                    var existingStatus = await db.WorkOrderDefinitions
+                        .Where(definition => definition.Kind == "status")
+                        .ToListAsync(cancellationToken);
+                    foreach (var status in existingStatus) status.IsDefault = status.Code == code && status.IsActive;
+                }
                 continue;
+            }
 
             db.WorkOrderDefinitions.Add(new WorkOrderDefinition
             {
                 Kind = kind,
                 Code = code,
                 Name = name,
+                IsDefault = kind == "status" && code == "OPEN",
             });
         }
 

@@ -82,8 +82,8 @@ function App() {
     const [topModuleLeft, setTopModuleLeft] = useState(180);
     const menuLayout = resolveMenuLayout(appearance);
 
-    const [expandedGroups, setExpandedGroups] = useState({ malzeme: true });
-    const [expandedSubGroups, setExpandedSubGroups] = useState({ 'malzeme-tanimlar': true });
+    const [expandedGroups, setExpandedGroups] = useState({});
+    const [expandedSubGroups, setExpandedSubGroups] = useState({});
 
     const [shortcuts, setShortcuts] = useState([]);
     const [draftShortcuts, setDraftShortcuts] = useState([]);

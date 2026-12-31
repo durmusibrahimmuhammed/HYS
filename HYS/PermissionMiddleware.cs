@@ -97,6 +97,22 @@ public sealed class PermissionMiddleware(RequestDelegate next)
         if (controller == "shortcuts" || controller == "userpreferences")
             return isRead ? "settings.read" : (isCreate || isUpdate || isDelete) ? "settings.update" : null;
         if (controller == "warehouses") return Standard("warehouses");
+        if (controller == "entity-attachments" && parts.Length > 2)
+        {
+            var module = parts[2].ToLowerInvariant() switch
+            {
+                "items" => "items",
+                "warehouses" => "warehouses",
+                "currents" => "currents",
+                "assets" => "fixed-assets",
+                "personnel" => "personnel",
+                _ => null,
+            };
+            if (module is null) return null;
+            return isRead ? $"{module}.read" :
+                isCreate || isUpdate ? $"{module}.update" :
+                isDelete ? $"{module}.delete" : null;
+        }
         if (controller is "items" or "material-recipes" or "material-special-codes" or "material-units" or "material-unit-prices")
             return Standard("items");
         if (controller == "material-types") return Standard("items");
@@ -139,6 +155,8 @@ public sealed class PermissionMiddleware(RequestDelegate next)
             if (parts.Any(part => part.Equals("material-issue", StringComparison.OrdinalIgnoreCase)))
                 return isRead ? "work-orders.read" : (isCreate || isUpdate || isDelete) ? "work-orders.material-issue" : null;
             if (parts.Any(part => part.Equals("personnel", StringComparison.OrdinalIgnoreCase)))
+                return isRead ? "work-orders.read" : (isCreate || isUpdate || isDelete) ? "work-orders.update" : null;
+            if (parts.Any(part => part.Equals("services", StringComparison.OrdinalIgnoreCase)))
                 return isRead ? "work-orders.read" : (isCreate || isUpdate || isDelete) ? "work-orders.update" : null;
             return Standard("work-orders");
         }

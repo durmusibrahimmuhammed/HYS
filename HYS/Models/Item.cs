@@ -14,6 +14,7 @@ namespace HYS.Models
         public decimal MinimumStockLevel { get; set; } = 0;     // Kritik stok sınırı (İleride AI uyarısı için)
 
         public bool IsActive { get; set; } = true;
+        public bool IsDefault { get; set; }
 
         // Parametrik takip alanları (Kural 2)
         public DataSourceType SourceType { get; set; } = DataSourceType.Manual;
