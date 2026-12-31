@@ -121,15 +121,15 @@ function EntityAttachments({ entityType, entityId, permissionModule, embedded = 
         }
     };
 
-    const viewDefault = async () => {
-        if (!defaultAttachment) return;
+    const viewAttachment = async (attachment) => {
+        if (!attachment) return;
         showError('');
         let objectUrl;
         try {
-            const response = await apiFetch(`${entityUrl}/${defaultAttachment.id}/content`);
+            const response = await apiFetch(`${entityUrl}/${attachment.id}/content`);
             if (!response.ok) throw new Error(await readApiError(response, 'Dosya görüntülenemedi.'));
             const blob = await response.blob();
-            const extension = defaultAttachment.fileName.split('.').pop()?.toLowerCase() || '';
+            const extension = attachment.fileName.split('.').pop()?.toLowerCase() || '';
             let content;
 
             if (blob.type.startsWith('image/')) {
@@ -165,7 +165,7 @@ function EntityAttachments({ entityType, entityId, permissionModule, embedded = 
             }
 
             setPreview({
-                fileName: defaultAttachment.fileName,
+                fileName: attachment.fileName,
                 objectUrl,
                 ...content,
             });
@@ -174,6 +174,8 @@ function EntityAttachments({ entityType, entityId, permissionModule, embedded = 
             showError(viewError.message);
         }
     };
+
+    const viewDefault = () => viewAttachment(defaultAttachment);
 
     const closePreview = () => {
         setPreview(null);
@@ -219,6 +221,16 @@ function EntityAttachments({ entityType, entityId, permissionModule, embedded = 
                                     {attachment.fileName}
                                     {attachment.isDefault && <strong style={{ marginLeft: '8px', color: '#166534', fontSize: '12px' }}>Varsayılan</strong>}
                                 </span>
+                                <ActionButton
+                                    action="detail"
+                                    variant="secondary"
+                                    iconOnly
+                                    title="Dosyayı görüntüle"
+                                    aria-label={`Dosyayı görüntüle: ${attachment.fileName}`}
+                                    onClick={() => viewAttachment(attachment)}
+                                >
+                                    Dosyayı görüntüle
+                                </ActionButton>
                                 {canUpdate && <ActionButton action="edit" variant="secondary" disabled={busy || attachment.isDefault} onClick={() => chooseDefault(attachment.id)}>Varsayılan seç</ActionButton>}
                                 {canDelete && <ActionButton action="delete" variant="secondary" disabled={busy} onClick={() => deleteAttachment(attachment.id)}>Sil</ActionButton>}
                             </li>

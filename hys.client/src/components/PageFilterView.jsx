@@ -36,9 +36,6 @@ export default function PageFilterView({ title, children, onApply, onClear }) {
                     if (view === 'list') onApply();
                 }} />
             </header>
-            <div className="hys-page-filter-view__fields">
-                {orderedChildren}
-            </div>
             <footer className="hys-page-filter-view__actions">
                 <button type="button" className="hys-page-filter-view__clear" onClick={onClear}>
                     Filtreleri Temizle
@@ -47,6 +44,9 @@ export default function PageFilterView({ title, children, onApply, onClear }) {
                     Uygula
                 </button>
             </footer>
+            <div className="hys-page-filter-view__fields">
+                {orderedChildren}
+            </div>
         </section>
     );
 }

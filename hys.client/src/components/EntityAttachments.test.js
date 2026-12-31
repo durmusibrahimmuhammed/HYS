@@ -27,6 +27,7 @@ test('record attachments are managed inside each edit form and viewed from the l
 
     const component = await readFile(new URL('./EntityAttachments.jsx', import.meta.url), 'utf8');
     assert.match(component, /iconOnly\s+title="Varsayılan dosyayı görüntüle"/);
+    assert.match(component, /title="Dosyayı görüntüle"\s+aria-label=\{`Dosyayı görüntüle: \$\{attachment\.fileName\}`\}\s+onClick=\{\(\) => viewAttachment\(attachment\)\}/);
     assert.match(component, /<section style=\{\{ display: 'grid', gap: '10px'/);
     assert.doesNotMatch(component, /window\.open/);
     for (const kind of ['image', 'pdf', 'spreadsheet', 'word', 'text']) {

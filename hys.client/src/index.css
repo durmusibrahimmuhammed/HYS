@@ -354,9 +354,7 @@
     display: flex;
     justify-content: flex-end;
     gap: 10px;
-    margin-top: auto;
-    padding-top: 16px;
-    border-top: 1px solid #e2e8f0;
+    padding: 12px 0 0;
 }
 
 .hys-page-filter-view__actions button {

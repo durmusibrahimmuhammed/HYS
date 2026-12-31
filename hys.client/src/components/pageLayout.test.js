@@ -5,12 +5,21 @@ import test from 'node:test';
 test('list and filter controls use browser-style tabs', async () => {
     const tabs = await readFile(new URL('./PageViewTabs.jsx', import.meta.url), 'utf8');
     const styles = await readFile(new URL('../index.css', import.meta.url), 'utf8');
+    const filterView = await readFile(new URL('./PageFilterView.jsx', import.meta.url), 'utf8');
 
     assert.match(tabs, /role="tablist"/);
     assert.match(tabs, /aria-selected=\{activeView === 'list'\}/);
     assert.match(tabs, /Filtre\s*<\/button>/);
     assert.match(styles, /\.hys-page-view-tabs button\.is-active\s*\{[^}]*border-bottom-color:\s*#fff/s);
     assert.match(styles, /\.hys-page-filter-view__header\s*\{[^}]*flex-direction:\s*column;[^}]*align-items:\s*flex-start/s);
+    assert.ok(
+        filterView.indexOf('className="hys-page-filter-view__actions"') < filterView.indexOf('className="hys-page-filter-view__fields"'),
+        'filter actions must appear above filter fields on every shared filter page'
+    );
+    assert.match(filterView, /Filtreleri Temizle/);
+    assert.match(filterView, />\s*Uygula\s*</);
+    assert.match(styles, /\.hys-page-filter-view__actions\s*\{[^}]*padding:\s*12px 0 0/s);
+    assert.doesNotMatch(styles, /\.hys-page-filter-view__actions\s*\{[^}]*margin-top:\s*auto/s);
 });
 
 test('list management actions appear above their data tables', async () => {
