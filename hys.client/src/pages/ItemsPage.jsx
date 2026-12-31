@@ -219,6 +219,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isFilterView, setIsFilterView] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [editorTab, setEditorTab] = useState('details');
     const [formData, setFormData] = useState(emptyForm);
     const [contextMenu, setContextMenu] = useState(null);
     const [recipeLines, setRecipeLines] = useState([]);
@@ -233,6 +234,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
         if (!hasPermission('items.create')) return;
         setError('');
         setEditingId(null);
+        setEditorTab('details');
         setFormData(emptyForm);
         setRecipeLines([]);
         setRecipeLoaded(false);
@@ -243,6 +245,7 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
         if (!item || !hasPermission('items.update')) return;
         setError('');
         setEditingId(item.id);
+        setEditorTab('details');
         setFormData({
             code: item.code || '',
             name: item.name || '',
@@ -565,6 +568,11 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
     const handleSave = async (e) => {
         e.preventDefault();
         setError('');
+        if (!formData.code.trim() || !formData.name.trim()) {
+            setEditorTab('details');
+            setError('Malzeme kodu ve adı zorunludur.');
+            return;
+        }
 
         const payload = {
             code: formData.code.trim(),
@@ -1069,7 +1077,43 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                             {editingId !== null ? `Malzeme Düzenle (ID: ${editingId})` : 'Yeni Malzeme Kartı Ekle'}
                         </h2>
 
-                        <form ref={formRef} onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        <div role="tablist" aria-label="Malzeme düzenleme sekmeleri" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '16px', borderBottom: '1px solid #e2e8f0' }}>
+                            {[
+                                ['details', 'Malzeme Bilgileri'],
+                                ['recipe', 'Reçete'],
+                                ['attachments', 'Dosyalar'],
+                            ].map(([tab, label]) => (
+                                <button
+                                    key={tab}
+                                    type="button"
+                                    role="tab"
+                                    id={`item-editor-tab-${tab}`}
+                                    aria-selected={editorTab === tab}
+                                    aria-controls={`item-editor-panel-${tab}`}
+                                    onClick={() => setEditorTab(tab)}
+                                    style={{
+                                        padding: '9px 12px',
+                                        border: 0,
+                                        borderBottom: editorTab === tab ? '2px solid #2563eb' : '2px solid transparent',
+                                        background: 'transparent',
+                                        color: editorTab === tab ? '#1d4ed8' : '#475569',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <form ref={formRef} noValidate onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            <div
+                                role="tabpanel"
+                                id="item-editor-panel-details"
+                                aria-labelledby="item-editor-tab-details"
+                                hidden={editorTab !== 'details'}
+                                style={{ display: editorTab === 'details' ? 'flex' : 'none', flexDirection: 'column', gap: '12px' }}
+                            >
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                                 <div>
                                     <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '4px', textAlign: 'left' }}>Malzeme Kodu *</label>
@@ -1137,11 +1181,17 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                                 <input type="checkbox" checked={formData.isActive && formData.isDefault} disabled={!formData.isActive} onChange={(e) => setFormData({ ...formData, isDefault: e.target.checked })} />
                                 Varsayılan Malzeme
                             </label>
+                            </div>
 
-                            {editingId !== null && <EntityAttachments entityType="items" entityId={editingId} permissionModule="items" embedded />}
-
-                            {/mamül|mamul/iu.test(formData.category) && (
-                                <section style={{ marginTop: '4px', padding: '12px', border: '1px solid #e2e8f0', borderRadius: '8px', background: '#f8fafc' }}>
+                            <div
+                                role="tabpanel"
+                                id="item-editor-panel-recipe"
+                                aria-labelledby="item-editor-tab-recipe"
+                                hidden={editorTab !== 'recipe'}
+                                style={{ display: editorTab === 'recipe' ? 'block' : 'none' }}
+                            >
+                                {/mamül|mamul/iu.test(formData.category) ? (
+                                <section style={{ padding: '12px', border: '1px solid #e2e8f0', borderRadius: '8px', background: '#f8fafc' }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                         <div>
                                             <strong style={{ fontSize: '14px' }}>Reçete</strong>
@@ -1208,8 +1258,30 @@ function ItemsPage({ shortcutMap, isShortcutModalOpen, onOpenMovement }) {
                                         </div>
                                     )}
                                 </section>
-                            )}
+                                ) : (
+                                    <p style={{ margin: 0, padding: '14px', border: '1px solid #e2e8f0', borderRadius: '8px', background: '#f8fafc', color: '#64748b' }}>
+                                        Reçete yalnızca mamül ve yarı mamül malzemeler için kullanılabilir.
+                                    </p>
+                                )}
+                            </div>
 
+                            <div
+                                role="tabpanel"
+                                id="item-editor-panel-attachments"
+                                aria-labelledby="item-editor-tab-attachments"
+                                hidden={editorTab !== 'attachments'}
+                                style={{ display: editorTab === 'attachments' ? 'block' : 'none' }}
+                            >
+                                {editingId !== null ? (
+                                    <EntityAttachments entityType="items" entityId={editingId} permissionModule="items" embedded />
+                                ) : (
+                                    <p style={{ margin: 0, padding: '14px', border: '1px solid #e2e8f0', borderRadius: '8px', background: '#f8fafc', color: '#64748b' }}>
+                                        Dosya eklemek için önce malzeme kartını kaydedin, ardından düzenleme ekranını açın.
+                                    </p>
+                                )}
+                            </div>
+
+                            {error && <div role="alert" style={{ color: '#b91c1c', fontSize: '13px' }}>{error}</div>}
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                                 <ActionButton action="cancel" variant="secondary" onClick={() => setIsModalOpen(false)}>
                                     İptal ({shortcutMap.CLOSE_MODAL})
